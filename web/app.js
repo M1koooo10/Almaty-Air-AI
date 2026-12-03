@@ -1,28 +1,36 @@
-/* Almaty Air AI — фронтенд: карта, ползунок времени, панель района, метрики модели */
+/* Almaty Air AI — фронтенд: карта, ползунок времени, панель района, метрики модели.
+   Все числа на странице берутся из data/forecast.json и data/model.json (или из FastAPI). */
 (() => {
   "use strict";
 
+  // Категории US EPA (2024) для PM2.5: верхние границы, мкг/м³, и границы индекса AQI.
   const CATS = ["good", "moderate", "usg", "unhealthy", "very_unhealthy", "hazardous"];
   const LIMITS = [9.0, 35.4, 55.4, 125.4, 225.4, Infinity];
+  const AQI_RANGES = ["0–50", "51–100", "101–150", "151–200", "201–300", "301+"];
   const DARK_TEXT = new Set(["moderate", "usg"]);
   const css = getComputedStyle(document.documentElement);
   const COLOR = Object.fromEntries(CATS.map((c) => [c, css.getPropertyValue(`--q-${c}`).trim()]));
+  const STALE_HOURS = 6;
 
-  const state = { lang: "ru", fc: null, model: null, geo: null, hour: 0, sel: "almaly", timer: null, apiMode: false };
+  const state = { lang: "ru", fc: null, model: null, geo: null, hour: 0, sel: "almaly", timer: null, apiMode: false, snapshot: false };
   const charts = {};
-  let map, geoLayer, sensorLayer;
+  let map = null, geoLayer = null, sensorLayer = null;
 
   const $ = (id) => document.getElementById(id);
   const T = () => window.I18N[state.lang];
+  const hasMap = () => typeof window.L !== "undefined";
+  const hasCharts = () => typeof window.Chart !== "undefined";
   const catOf = (pm) => CATS[LIMITS.findIndex((l) => Math.floor(Math.max(0, pm) * 10) / 10 <= l)];
   const colorOf = (pm) => COLOR[catOf(pm)];
-  const round = (v) => (v == null ? "—" : Math.round(v));
+  const round = (v) => (v == null || Number.isNaN(v) ? "–" : Math.round(v));
+  const num = (v, digits) => Number(v).toLocaleString(T().locale === "kk-KZ" ? "ru-RU" : T().locale, { minimumFractionDigits: digits, maximumFractionDigits: digits });
   const pmAt = (d, h) => (h === 0 ? d.now.pm25 : d.pm25[h - 1]);
   const districtName = (d) => d.name[state.lang] || d.name.ru;
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-  // Время приходит как локальное время Алматы без пояса — форматируем как UTC, чтобы не сдвинуть.
+  // Время в данных — местное время Алматы без пояса. Форматируем его как UTC, чтобы браузер не сдвигал часы.
   const asDate = (iso) => {
-    const [d, t] = iso.split("T");
+    const [d, t = "00:00"] = iso.split("T");
     const [y, m, dd] = d.split("-").map(Number);
     const [hh, mm] = t.split(":").map(Number);
     return new Date(Date.UTC(y, m - 1, dd, hh, mm));
@@ -30,22 +38,29 @@
   // Не во всех браузерах Intl знает казахский — для него форматируем вручную.
   const KK = {
     wdShort: ["Жс", "Дс", "Сс", "Ср", "Бс", "Жм", "Сб"],
-    wdLong: ["Жексенбі", "Дүйсенбі", "Сейсенбі", "Сәрсенбі", "Бейсенбі", "Жұма", "Сенбі"],
+    wdLong: ["жексенбі", "дүйсенбі", "сейсенбі", "сәрсенбі", "бейсенбі", "жұма", "сенбі"],
     mon: ["қаң.", "ақп.", "нау.", "сәу.", "мам.", "мау.", "шіл.", "там.", "қыр.", "қаз.", "қар.", "жел."],
   };
+  const pad = (n) => String(n).padStart(2, "0");
   const fmtKK = (dt, o) => {
     const p = [];
     if (o.weekday) p.push((o.weekday === "long" ? KK.wdLong : KK.wdShort)[dt.getUTCDay()]);
     if (o.day) p.push(`${dt.getUTCDate()} ${KK.mon[dt.getUTCMonth()]}`);
-    if (o.hour) p.push(`${String(dt.getUTCHours()).padStart(2, "0")}:${String(o.minute ? dt.getUTCMinutes() : 0).padStart(2, "0")}`);
+    if (o.hour) p.push(`${pad(dt.getUTCHours())}:${pad(o.minute ? dt.getUTCMinutes() : 0)}`);
     return p.join(", ");
   };
   const fmt = (iso, opts) => (state.lang === "kk"
     ? fmtKK(asDate(iso), opts)
-    : new Intl.DateTimeFormat(T().locale, { timeZone: "UTC", ...opts }).format(asDate(iso)));
-  const fmtHour = (iso) => iso.slice(11, 16);
+    : new Intl.DateTimeFormat(T().locale, { timeZone: "UTC", hourCycle: "h23", ...opts }).format(asDate(iso)));
   const fmtFull = (iso) => fmt(iso, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const hhmm = (iso) => iso.slice(11, 16);
+  const plusHour = (iso, n = 1) => `${pad((Number(iso.slice(11, 13)) + n) % 24)}:00`;
   const timeAt = (h) => (h === 0 ? state.fc.issue_time : state.fc.times[h - 1]);
+  const dayIdx = (iso) => Math.round((asDate(iso.slice(0, 10)) - asDate(state.fc.issue_time.slice(0, 10))) / 864e5);
+  const dayWord = (iso) => {
+    const w = T().days[dayIdx(iso)];
+    return w ? w.toLowerCase() : fmt(iso, { weekday: "long" });
+  };
 
   // ---------- загрузка данных ----------
   async function getJSON(url, timeoutMs = 25000) {
@@ -53,44 +68,62 @@
     const t = setTimeout(() => ctl.abort(), timeoutMs);
     try {
       const r = await fetch(url, { signal: ctl.signal, cache: "no-cache" });
-      if (!r.ok) throw new Error(r.status);
+      if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
       return await r.json();
     } finally { clearTimeout(t); }
   }
 
+  // FastAPI (локальный запуск) → живой прогноз; GitHub Pages или `python -m http.server` → сохранённый JSON.
   async function loadForecast() {
-    // Если сайт открыт через FastAPI — берём живой прогноз, на GitHub Pages — готовый JSON.
-    if (location.hostname.endsWith("github.io")) return getJSON("data/forecast.json");
-    try {
-      const h = await getJSON("api/health", 4000);
-      if (h && h.status === "ok") {
-        state.apiMode = true;
-        return await getJSON("api/forecast", 60000);
+    if (!location.hostname.endsWith("github.io") && location.protocol !== "file:") {
+      let healthy = false;
+      try { healthy = (await getJSON("api/health", 4000)).status === "ok"; } catch (_) { /* статический режим */ }
+      if (healthy) {
+        try {
+          const fc = await getJSON("api/forecast", 25000);
+          state.apiMode = true;
+          return fc;
+        } catch (e) {
+          console.warn("API недоступен, берём сохранённый прогноз", e);
+          state.snapshot = true;
+        }
       }
-    } catch (_) { /* статический режим */ }
+    }
     return getJSON("data/forecast.json");
   }
 
   // ---------- язык ----------
   function applyLang() {
     const t = T();
-    document.documentElement.lang = state.lang === "kk" ? "kk" : state.lang;
+    document.documentElement.lang = state.lang;
+    document.title = t.doc_title;
     document.querySelectorAll("[data-i18n]").forEach((el) => {
       const v = t[el.dataset.i18n];
       if (typeof v === "string") el.textContent = v;
     });
+    document.querySelectorAll("[data-i18n-aria]").forEach((el) => {
+      const v = t[el.dataset.i18nAria];
+      if (typeof v === "string") el.setAttribute("aria-label", v);
+    });
     document.querySelectorAll(".lang button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.lang === state.lang)));
     try { localStorage.setItem("aa-lang", state.lang); } catch (_) { /* приватный режим */ }
-    if (state.fc) { renderAll(); }
-    if (state.model) { renderModel(); }
+    renderScale();
+    if (!hasMap()) $("map-fallback").textContent = t.map_fallback;
+    if (state.snapshot) $("notice").textContent = t.fresh_snapshot;
+    if (state.fc) renderAll();
+    else if (state.fcError) showForecastError();
+    if (state.model) renderModel();
+    else if (state.modelError) showModelError();
   }
 
   // ---------- hero ----------
   function renderHero() {
+    const t = T();
     const c = state.fc.city;
     const pm = c.now.pm25;
     const cat = catOf(pm);
-    $("hero-now").innerHTML = `<span class="dot" style="background:${COLOR[cat]}"></span><span>${T().hero_now(round(pm), T().cat[cat], c.sensors_in_city)}</span>`;
+    const text = c.sensors_in_city > 0 ? t.hero_now(round(pm), t.cat[cat], c.sensors_in_city) : t.hero_nosensors(round(pm), t.cat[cat]);
+    $("hero-now").innerHTML = `<span class="dot" style="background:${COLOR[cat]}"></span><span>${text}</span>`;
     // Дымка над городом: чем выше PM2.5, тем выше и плотнее смоговый слой.
     const k = Math.min(1, Math.max(0.08, pm / 80));
     const haze = $("haze");
@@ -100,14 +133,40 @@
     haze.style.opacity = (0.35 + 0.65 * k).toFixed(2);
   }
 
+  // ---------- свежесть данных ----------
+  function renderFresh() {
+    const t = T();
+    const fc = state.fc;
+    const ageH = (Date.now() - Date.parse(fc.generated_at)) / 36e5;
+    const stale = Number.isFinite(ageH) && ageH > STALE_HOURS;
+    const listed = fc.city.sensors_listed ?? fc.city.sensors_total;
+    $("fresh").innerHTML =
+      `<span class="badge${stale ? " warn" : ""}"><i class="pulse" aria-hidden="true"></i>${t.fresh_updated(fmtFull(fc.generated_at.slice(0, 16)))}</span>` +
+      `<span class="badge">${t.fresh_sensors(fc.city.sensors_total, listed)}</span>` +
+      (stale ? `<span class="badge warn">${t.fresh_old(Math.round(ageH))}</span>` : "");
+    const notice = $("notice");
+    notice.hidden = !state.snapshot;
+    if (state.snapshot) notice.textContent = t.fresh_snapshot;
+  }
+
   // ---------- карта ----------
   function initMap() {
-    map = L.map("map", { zoomControl: true, scrollWheelZoom: false, attributionControl: true, zoomSnap: 0.25 })
-      .fitBounds([[43.18, 76.77], [43.40, 77.04]]);
+    if (!hasMap()) {
+      $("map").hidden = true;
+      $("legend").hidden = true;
+      $("map-fallback").hidden = false;
+      $("map-fallback").textContent = T().map_fallback;
+      return;
+    }
+    // На телефоне карта не перехватывает вертикальную прокрутку: перетаскивание одним пальцем выключено.
+    map = L.map("map", {
+      zoomControl: true, scrollWheelZoom: false, attributionControl: true, zoomSnap: 0.25,
+      dragging: !L.Browser.mobile, tap: !L.Browser.mobile,
+    }).fitBounds([[43.18, 76.77], [43.40, 77.04]]);
     const esri = "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas";
     L.tileLayer(`${esri}/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}`, {
       maxZoom: 16,
-      attribution: 'Tiles &copy; Esri &mdash; Esri, HERE, Garmin, &copy; OpenStreetMap contributors · Районы &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+      attribution: 'Tiles &copy; Esri &mdash; Esri, HERE, Garmin, &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
     }).addTo(map);
     geoLayer = L.geoJSON(state.geo, {
       style: () => ({ weight: 1.5, color: "#fff", fillOpacity: 0.55 }),
@@ -129,44 +188,48 @@
   const byId = (id) => state.fc.districts.find((d) => d.id === id);
 
   function styleDistricts() {
+    if (!geoLayer) return;
     geoLayer.eachLayer((layer) => {
       const id = layer.feature.properties.id;
       const d = byId(id);
+      if (!d) return;
       const pm = pmAt(d, state.hour);
       const isSel = id === state.sel;
       layer.setStyle({ fillColor: colorOf(pm), color: isSel ? "#1C2A3A" : "#fff", weight: isSel ? 3 : 1.5, fillOpacity: 0.6 });
       if (isSel) layer.bringToFront();
-      const label = `${districtName(d)}<br>${round(pm)}`;
+      const label = `${esc(districtName(d))}<br>${round(pm)}`;
       if (layer.getTooltip()) layer.setTooltipContent(label);
       else layer.bindTooltip(label, { permanent: true, direction: "center", className: "dist-label" });
     });
   }
 
   function renderSensors() {
+    $("sensor-count").textContent = `(${state.fc.sensors.length})`;
+    if (!sensorLayer) return;
     sensorLayer.clearLayers();
-    const show = $("show-sensors").checked;
-    $("sensor-count").textContent = T().sensors_n(state.fc.sensors.length);
-    if (!show) return;
+    if (!$("show-sensors").checked) return;
+    const t = T();
     state.fc.sensors.forEach((s) => {
       L.circleMarker([s.lat, s.lon], {
         radius: 5, weight: 1.5, color: "#fff", fillColor: colorOf(s.pm25), fillOpacity: 0.95,
-      }).bindTooltip(`${s.name}<br><b>${round(s.pm25)}</b> ${T().unit} · ${T().now.toLowerCase()}`)
+      }).bindTooltip(`${esc(s.name)}<br><b>${round(s.pm25)}</b> ${t.unit} · ${t.cat[catOf(s.pm25)]}`)
         .addTo(sensorLayer);
     });
   }
 
   // ---------- шкала времени ----------
   function renderTicks() {
-    const ticks = [0, 24, 48, 72].map((h) => {
+    $("ticks").innerHTML = [0, 24, 48, 72].map((h) => {
       const label = h === 0 ? T().now : fmt(timeAt(h), { weekday: "short", hour: "2-digit", minute: "2-digit" });
       return `<span style="left:${(h / 72) * 100}%">${label}</span>`;
-    });
-    $("ticks").innerHTML = ticks.join("");
+    }).join("");
   }
 
   function renderTimeLabel() {
-    $("time-label").textContent = state.hour === 0 ? T().now : `+${state.hour} ч · ${fmtFull(timeAt(state.hour))}`.replace(" ч", state.lang === "en" ? " h" : state.lang === "kk" ? " сағ" : " ч");
-    $("play").setAttribute("aria-label", state.timer ? T().pause : T().play);
+    const t = T();
+    $("time-label").textContent = state.hour === 0 ? t.now : `+${state.hour} ${t.hours_short} · ${fmtFull(timeAt(state.hour))}`;
+    $("slider").setAttribute("aria-valuetext", $("time-label").textContent);
+    $("play").setAttribute("aria-label", state.timer ? t.pause : t.play);
     $("play-icon").setAttribute("d", state.timer ? "M6 5h4v14H6z M14 5h4v14h-4z" : "M7 5 L19 12 L7 19Z");
   }
 
@@ -189,14 +252,31 @@
     renderTimeLabel();
   }
 
-  // ---------- рейтинг ----------
+  // ---------- рейтинг: от чистого к грязному ----------
   function renderRanking() {
-    const rows = [...state.fc.districts].sort((a, b) => pmAt(b, state.hour) - pmAt(a, state.hour));
+    const t = T();
+    const rows = [...state.fc.districts].sort((a, b) => pmAt(a, state.hour) - pmAt(b, state.hour));
     $("rank").innerHTML = rows.map((d) => {
       const pm = pmAt(d, state.hour);
+      const cat = catOf(pm);
       return `<li><button type="button" data-id="${d.id}" aria-current="${d.id === state.sel}">
-        <span>${districtName(d)}</span>
-        <span class="rank-val"><i style="background:${colorOf(pm)}"></i>${round(pm)}</span></button></li>`;
+        <span class="rank-name">${esc(districtName(d))}</span>
+        <span class="rank-cat${DARK_TEXT.has(cat) ? " dark" : ""}" style="background:${COLOR[cat]}">${t.cat[cat]}</span>
+        <span class="rank-val">${round(pm)}</span></button></li>`;
+    }).join("");
+  }
+
+  // ---------- шкала категорий ----------
+  function renderScale() {
+    const t = T();
+    let cur = null;
+    if (state.fc) cur = catOf(pmAt(byId(state.sel), state.hour));
+    $("scale").innerHTML = CATS.map((c, i) => {
+      const lo = i === 0 ? "0" : num(LIMITS[i - 1] + 0.1, 1);
+      const range = i === CATS.length - 1 ? `${lo}+` : `${lo}–${num(LIMITS[i], 1)}`;
+      return `<li class="${c === cur ? "on" : ""}"${c === cur ? ' aria-current="true"' : ""}>
+        <i style="background:${COLOR[c]}"></i><span class="s-name">${t.cat[c]}</span>
+        <span class="s-pm">${range} ${t.unit}</span><span class="s-aqi">AQI ${AQI_RANGES[i]}</span></li>`;
     }).join("");
   }
 
@@ -209,6 +289,41 @@
     renderPanel(true);
   }
 
+  // Бытовые подсказки на 48 часов: лучшее двухчасовое окно днём (07–22) и самое грязное трёхчасовое окно.
+  function tips(d) {
+    const t = T();
+    const times = state.fc.times.slice(0, 48);
+    const pm = d.pm25.slice(0, 48);
+    const mean = (a, b) => pm.slice(a, b).reduce((s, v) => s + v, 0) / (b - a);
+    let best = null;
+    for (let i = 0; i + 2 <= pm.length; i++) {
+      const h = Number(times[i].slice(11, 13));
+      if (h < 7 || h > 20) continue;
+      const m = mean(i, i + 2);
+      if (!best || m < best.m) best = { i, m };
+    }
+    let peak = null;
+    for (let i = 0; i + 3 <= pm.length; i++) {
+      const m = mean(i, i + 3);
+      if (!peak || m > peak.m) peak = { i, m, max: Math.max(...pm.slice(i, i + 3)) };
+    }
+    const out = [];
+    if (best) {
+      const a = times[best.i];
+      out.push(`<li class="tip good">${t.tip_best(t.range(dayWord(a), hhmm(a), plusHour(times[best.i + 1])), round(best.m))}</li>`);
+    }
+    if (peak) {
+      const cat = catOf(peak.max);
+      if (cat === "good" || cat === "moderate") {
+        out.push(`<li class="tip calm">${t.tip_nopeak(round(Math.max(...pm)))}</li>`);
+      } else {
+        const a = times[peak.i];
+        out.push(`<li class="tip peak">${t.tip_peak(t.range(dayWord(a), hhmm(a), plusHour(times[peak.i + 2])), round(peak.max), t.cat[cat])}</li>`);
+      }
+    }
+    return out.join("");
+  }
+
   function renderPanel(rebuildChart) {
     const t = T();
     const d = byId(state.sel);
@@ -216,45 +331,40 @@
     const cat = catOf(pm);
     $("d-name").textContent = districtName(d);
     const chip = $("d-chip");
-    chip.textContent = `${round(pm)} · ${t.cat[cat]}`;
+    chip.textContent = `${round(pm)} ${t.unit} · ${t.cat[cat]}`;
     chip.style.background = COLOR[cat];
     chip.classList.toggle("dark", DARK_TEXT.has(cat));
     $("d-now").innerHTML = t.d_now(round(d.now.pm25), d.now.sensors);
     $("d-advice").textContent = t.advice[cat];
 
-    const issueDate = state.fc.issue_time.slice(0, 10);
-    const dayIdx = (date) => Math.round((asDate(date + "T00:00") - asDate(issueDate + "T00:00")) / 864e5);
     $("d-days").innerHTML = d.daily.slice(0, 3).map((x) => {
       const i = dayIdx(x.date);
-      const wd = fmt(x.date + "T12:00", { weekday: "long" });
+      const wd = fmt(`${x.date}T12:00`, { weekday: "long" });
       const name = t.days[i] || wd.charAt(0).toUpperCase() + wd.slice(1);
       return `<div class="day" style="border-left-color:${colorOf(x.max)}"><div class="dn">${name}</div>
         <div class="dv">${t.day_val(round(x.mean), round(x.max))}</div></div>`;
     }).join("");
 
-    $("d-walk").innerHTML = d.best_walk ? t.walk(fmtHour(d.best_walk.from), nextHour(d.best_walk.to), round(d.best_walk.pm25)) : "";
+    $("d-tips").innerHTML = tips(d);
 
     const f = d.explain.factors.filter((x) => Math.abs(x.effect_pct) >= 1).slice(0, 6);
-    const maxAbs = Math.max(15,...f.map((x) => Math.abs(x.effect_pct)));
+    const maxAbs = Math.max(15, ...f.map((x) => Math.abs(x.effect_pct)));
     $("d-factors").innerHTML = f.map((x) => {
       const w = (Math.abs(x.effect_pct) / maxAbs) * 50;
       const up = x.effect_pct > 0;
       const style = up ? `left:50%;width:${w}%;background:${COLOR.unhealthy}` : `right:50%;width:${w}%;background:${COLOR.good}`;
-      return `<li><span>${t.factors[x.factor]}</span><span class="fbar"><i style="${style}"></i></span>
+      return `<li><span>${t.factors[x.factor] || x.factor}</span><span class="fbar"><i style="${style}"></i></span>
         <span class="fval">${up ? "+" : "−"}${Math.abs(x.effect_pct).toFixed(0)}%</span></li>`;
     }).join("");
 
     const w = d.weather_now;
-    $("d-weather").textContent = w && w.temp != null ? t.weather({ ...w, rh: round(w.rh), blh: round(w.blh) }) : "";
+    $("d-weather").textContent = w && w.temp != null ? t.weather({ ...w, temp: round(w.temp), wind: round(w.wind), rh: round(w.rh), blh: round(w.blh) }) : "";
 
+    renderScale();
+    if (!hasCharts()) return;
     if (rebuildChart || !charts.district) buildDistrictChart(d);
     else { charts.district.options.plugins.nowLine.hour = state.hour; charts.district.update("none"); }
   }
-
-  const nextHour = (iso) => {
-    const h = (Number(iso.slice(11, 13)) + 1) % 24;
-    return `${String(h).padStart(2, "0")}:00`;
-  };
 
   // Плагины Chart.js: цветные полосы AQI и вертикальная линия выбранного часа.
   const bandsPlugin = {
@@ -264,10 +374,10 @@
       ctx.save();
       let lo = 0;
       LIMITS.forEach((hi, i) => {
-        const top = y.getPixelForValue(Math.min(hi, y.max));
-        const bot = y.getPixelForValue(lo);
         if (lo < y.max) {
-          ctx.fillStyle = COLOR[CATS[i]] + "26";
+          const top = y.getPixelForValue(Math.min(hi, y.max));
+          const bot = y.getPixelForValue(lo);
+          ctx.fillStyle = `${COLOR[CATS[i]]}26`;
           ctx.fillRect(a.left, top, a.right - a.left, bot - top);
         }
         lo = hi;
@@ -287,14 +397,15 @@
       ctx.restore();
     },
   };
+  const small = () => window.matchMedia("(max-width: 480px)").matches;
 
   function buildDistrictChart(d) {
     const t = T();
     if (charts.district) charts.district.destroy();
     const labels = [0, ...state.fc.times.map((_, i) => i + 1)];
     const data = [d.now.pm25, ...d.pm25];
-    const ratio = d.sensor_ratio;
-    const max = Math.max(...data, ...d.model_only) * 1.15;
+    const showModel = Math.abs(d.sensor_ratio - 1) > 0.05;
+    const max = Math.max(...data, ...(showModel ? d.model_only : [])) * 1.15;
     charts.district = new Chart($("d-chart"), {
       type: "line",
       data: {
@@ -302,7 +413,7 @@
         datasets: [
           { label: t.chart_pm, data, borderColor: "#1C2A3A", borderWidth: 2.2, pointRadius: 0, tension: 0.3,
             segment: { borderColor: (c) => colorOf((c.p0.parsed.y + c.p1.parsed.y) / 2) } },
-          ...(Math.abs(ratio - 1) > 0.05 ? [{ label: t.chart_model, data: [null, ...d.model_only], borderColor: "#8A98A6",
+          ...(showModel ? [{ label: t.chart_model, data: [null, ...d.model_only], borderColor: "#8A98A6",
             borderDash: [5, 4], borderWidth: 1.4, pointRadius: 0, tension: 0.3 }] : []),
         ],
       },
@@ -311,17 +422,21 @@
         interaction: { mode: "index", intersect: false },
         scales: {
           x: { type: "linear", min: 0, max: 72, grid: { display: false },
-            ticks: { stepSize: 12, callback: (v) => (v === 0 ? t.now : fmt(timeAt(v), { weekday: "short", hour: "2-digit" })), maxRotation: 0, font: { size: 11 } } },
-          y: { min: 0, max: Math.max(40, Math.ceil(max / 10) * 10), grid: { color: "#D5DEE6" }, ticks: { font: { size: 11 } } },
+            ticks: { stepSize: small() ? 24 : 12, maxRotation: 0, font: { size: 11 },
+              callback: (v) => (v === 0 ? t.now : fmt(timeAt(v), { weekday: "short", hour: "2-digit" })) } },
+          y: { min: 0, max: Math.max(40, Math.ceil(max / 10) * 10), grid: { color: "#D5DEE6" }, ticks: { font: { size: 11 } },
+            title: { display: !small(), text: t.unit, font: { size: 11 } } },
         },
         plugins: {
-          legend: { display: Math.abs(ratio - 1) > 0.05, position: "bottom", labels: { boxWidth: 18, boxHeight: 2, font: { size: 12 } } },
-          tooltip: { callbacks: { title: (items) => (items[0].parsed.x === 0 ? t.now : fmtFull(timeAt(items[0].parsed.x))),
-            label: (it) => `${it.dataset.label}: ${round(it.parsed.y)}` } },
+          legend: { display: showModel, position: "bottom", labels: { boxWidth: 18, boxHeight: 2, font: { size: 12 } } },
+          tooltip: { callbacks: {
+            title: (items) => (items[0].parsed.x === 0 ? t.now : fmtFull(timeAt(items[0].parsed.x))),
+            label: (it) => `${it.dataset.label}: ${round(it.parsed.y)} (${t.cat[catOf(it.parsed.y)]})`,
+          } },
           nowLine: { hour: state.hour },
         },
-        onClick: (_e, _el, chart) => {
-          const x = Math.round(chart.scales.x.getValueForPixel(_e.x));
+        onClick: (e, _el, chart) => {
+          const x = Math.round(chart.scales.x.getValueForPixel(e.x));
           if (x >= 0 && x <= 72) setHour(x);
         },
       },
@@ -329,27 +444,55 @@
     });
   }
 
+  // Разброс районов: на сколько % самый грязный район выше самого чистого.
+  const spread = (i) => {
+    const v = state.fc.districts.map((d) => d.pm25[i]);
+    return Math.round((Math.max(...v) / Math.max(0.1, Math.min(...v)) - 1) * 100);
+  };
+
   // ---------- блок «как работает» ----------
   function renderModel() {
     const t = T();
     const m = state.model;
-    $("m-split").textContent = t.m_split(m.split);
-    const rows = ["catboost", "persistence", "climatology"];
-    const o = m.test_overall;
-    $("m-table").innerHTML = `<thead><tr>${t.m_head.map((h) => `<th scope="col">${h}</th>`).join("")}</tr></thead><tbody>` +
-      rows.map((k) => `<tr class="${k === "catboost" ? "best" : ""}"><td>${t.m_rows[k]}</td><td>${o[k].mae.toFixed(2)}</td>
-        <td>${o[k].r2.toFixed(2)}</td><td>${Math.round(o[k].aqi_category_accuracy * 100)}%</td></tr>`).join("") + "</tbody>";
+    const w = m.blend.weights;
+    $("p3-d").textContent = t.p3_d(Math.round((w["1"] ?? 0) * 100), Math.round((w["2"] ?? 0) * 100));
+    if (state.fc) $("f-text").textContent = t.f_text(spread(0), spread(71));
+    $("eth-1").textContent = t.eth_1(num(m.test_overall.hybrid.mae, 2), num(m.test_winter.hybrid.mae, 2));
 
-    const ink = "#1C2A3A", grey = "#8A98A6", haze = "#B08F55";
+    $("m-split").innerHTML = ["train", "validation", "test"].map((k) =>
+      `<div><dt>${t.m_split[k]}</dt><dd>${m.split[k].replace("→", "–")}</dd></div>`).join("");
+    $("m-gap").textContent = t.m_gap(m.split.gap_hours);
+
+    const rows = ["hybrid", "catboost", "persistence", "climatology"];
+    const o = m.test_overall, wi = m.test_winter;
+    $("m-table").innerHTML = `<thead><tr>${t.m_head.map((h) => `<th scope="col">${h}</th>`).join("")}</tr></thead><tbody>` +
+      rows.map((k) => `<tr class="${k === "hybrid" ? "best" : ""}"><th scope="row">${t.m_rows[k]}</th>
+        <td>${num(o[k].mae, 2)}</td><td>${num(wi[k].mae, 2)}</td>
+        <td>${Math.round(o[k].aqi_category_accuracy * 100)}%</td><td>${num(o[k].aqi_category_macro_f1, 2)}</td></tr>`).join("") + "</tbody>";
+
+    const byH = m.test_by_horizon;
+    const h1 = byH.find((r) => r.h === 1) || byH[0];
+    const allBest = byH.every((r) => r.hybrid <= Math.min(r.catboost, r.persistence, r.climatology) + 0.005);
+    $("h-note").textContent = t.h_note(num(h1.hybrid, 2), num(h1.persistence, 2), num(h1.catboost, 2), allBest);
+
+    const imp = m.importance.slice(0, 12);
+    const top = imp[0].importance;
+    $("imp").innerHTML = imp.map((r) => `<li><span>${r.label[state.lang] || r.label.ru}</span>
+      <span class="bar"><i style="width:${(r.importance / top) * 100}%"></i></span><span class="v">${num(r.importance, 1)}</span></li>`).join("");
+
+    if (!hasCharts()) return;
+    const ink = "#1C2A3A", grey = "#8A98A6", haze = "#B08F55", accent = "#1F7A8C";
+    const legend = { position: "bottom", labels: { boxWidth: 18, boxHeight: 2, font: { size: small() ? 11 : 12 } } };
     if (charts.h) charts.h.destroy();
     charts.h = new Chart($("h-chart"), {
       type: "line",
       data: {
-        labels: m.test_by_horizon.map((r) => r.h),
+        labels: byH.map((r) => r.h),
         datasets: [
-          { label: t.m_rows.catboost, data: m.test_by_horizon.map((r) => r.catboost), borderColor: "#1F7A8C", backgroundColor: "#1F7A8C", borderWidth: 2.5, pointRadius: 2 },
-          { label: t.m_rows.persistence, data: m.test_by_horizon.map((r) => r.persistence), borderColor: haze, backgroundColor: haze, borderWidth: 1.6, pointRadius: 0 },
-          { label: t.m_rows.climatology, data: m.test_by_horizon.map((r) => r.climatology), borderColor: grey, backgroundColor: grey, borderDash: [5, 4], borderWidth: 1.6, pointRadius: 0 },
+          { label: t.m_rows.hybrid, data: byH.map((r) => r.hybrid), borderColor: accent, backgroundColor: accent, borderWidth: 3, pointRadius: 2 },
+          { label: t.m_rows.catboost, data: byH.map((r) => r.catboost), borderColor: ink, backgroundColor: ink, borderDash: [2, 3], borderWidth: 1.6, pointRadius: 0 },
+          { label: t.m_rows.persistence, data: byH.map((r) => r.persistence), borderColor: haze, backgroundColor: haze, borderWidth: 1.6, pointRadius: 0 },
+          { label: t.m_rows.climatology, data: byH.map((r) => r.climatology), borderColor: grey, backgroundColor: grey, borderDash: [6, 4], borderWidth: 1.6, pointRadius: 0 },
         ],
       },
       options: {
@@ -359,7 +502,13 @@
           x: { type: "linear", min: 1, max: 72, title: { display: true, text: t.h_axis }, ticks: { stepSize: 12 }, grid: { display: false } },
           y: { min: 0, title: { display: true, text: t.mae_axis }, grid: { color: "#E3E9EE" } },
         },
-        plugins: { legend: { position: "bottom", labels: { boxWidth: 18, boxHeight: 2 } } },
+        plugins: {
+          legend,
+          tooltip: { callbacks: {
+            title: (it) => `+${it[0].parsed.x} ${t.hours_short}`,
+            label: (it) => `${it.dataset.label}: ${num(it.parsed.y, 2)} ${t.unit}`,
+          } },
+        },
       },
     });
 
@@ -371,7 +520,7 @@
         labels: ex.t,
         datasets: [
           { label: t.ex_actual, data: ex.actual, borderColor: ink, backgroundColor: ink, borderWidth: 1.8, pointRadius: 0, tension: 0.2 },
-          { label: t.ex_fc, data: ex.forecast, borderColor: "#1F7A8C", backgroundColor: "#1F7A8C", borderWidth: 1.8, pointRadius: 0, tension: 0.2 },
+          { label: t.ex_fc, data: ex.forecast, borderColor: accent, backgroundColor: accent, borderWidth: 1.8, pointRadius: 0, tension: 0.2 },
           { label: t.ex_pers, data: ex.persistence, borderColor: haze, backgroundColor: haze, borderWidth: 1, pointRadius: 0, hidden: true },
         ],
       },
@@ -379,39 +528,77 @@
         responsive: true, maintainAspectRatio: false, animation: false,
         interaction: { mode: "index", intersect: false },
         scales: {
-          x: { ticks: { maxTicksLimit: 8, maxRotation: 0, callback: (_v, i) => fmt(ex.t[i], { day: "numeric", month: "short" }) }, grid: { display: false } },
+          x: { ticks: { maxTicksLimit: small() ? 4 : 8, maxRotation: 0, callback: (_v, i) => fmt(ex.t[i], { day: "numeric", month: "short" }) }, grid: { display: false } },
           y: { min: 0, title: { display: true, text: t.chart_pm }, grid: { color: "#E3E9EE" } },
         },
         plugins: {
-          legend: { position: "bottom", labels: { boxWidth: 18, boxHeight: 2 } },
-          tooltip: { callbacks: { title: (it) => fmtFull(ex.t[it[0].dataIndex]) } },
+          legend,
+          tooltip: { callbacks: {
+            title: (it) => fmtFull(ex.t[it[0].dataIndex]),
+            label: (it) => `${it.dataset.label}: ${round(it.parsed.y)} ${t.unit}`,
+          } },
         },
       },
     });
-
-    const imp = m.importance.slice(0, 12);
-    const top = imp[0].importance;
-    $("imp").innerHTML = imp.map((r) => `<li><span>${r.label[state.lang] || r.label.ru}</span>
-      <span class="bar"><i style="width:${(r.importance / top) * 100}%"></i></span><span class="v">${r.importance.toFixed(1)}</span></li>`).join("");
   }
 
   function renderAll() {
-    $("issued").textContent = T().issued(fmtFull(state.fc.issue_time));
     renderHero();
+    renderFresh();
     renderTicks();
     renderTimeLabel();
     styleDistricts();
     renderSensors();
     renderRanking();
     renderPanel(true);
+    renderApiExample();
   }
 
-  function showError() {
-    const box = document.createElement("p");
-    box.className = "error-box";
-    box.textContent = T().err;
-    $("map-section").prepend(box);
-    $("hero-now").textContent = "";
+  // ---------- ошибки: вместо «вечных» скелетонов — понятный текст ----------
+  function showForecastError() {
+    const t = T();
+    const msg = `<span class="error-text">${t.err_load}</span>`;
+    $("hero-now").innerHTML = msg;
+    $("fresh").innerHTML = "";
+    $("rank").innerHTML = "";
+    $("d-name").textContent = "";
+    $("d-now").innerHTML = msg;
+    $("ticks").innerHTML = "";
+    const notice = $("notice");
+    notice.hidden = false;
+    notice.textContent = t.err_load;
+  }
+  function showModelError() {
+    const t = T();
+    $("m-split").innerHTML = `<div><dd class="error-text">${t.err_model}</dd></div>`;
+    $("eth-1").textContent = t.err_model;
+  }
+
+  // ---------- окно «API и данные» ----------
+  function renderApiExample() {
+    const fc = state.fc;
+    const d = fc.districts[0];
+    const cut = (a, n = 3) => [...a.slice(0, n), "…"];
+    const sample = {
+      generated_at: fc.generated_at,
+      issue_time: fc.issue_time,
+      timezone: fc.timezone,
+      times: cut(fc.times),
+      city: { now: fc.city.now, sensors_total: fc.city.sensors_total, sensors_listed: fc.city.sensors_listed },
+      districts: [{ id: d.id, name: d.name, now: d.now, pm25: cut(d.pm25), peak: d.peak, daily: [d.daily[0], "…"] }, "…"],
+      sensors: [fc.sensors[0], "…"],
+    };
+    $("api-example").textContent = JSON.stringify(sample, null, 2);
+  }
+
+  function initDialog() {
+    const dlg = $("api-dialog");
+    $("api-open").addEventListener("click", () => {
+      if (typeof dlg.showModal === "function") dlg.showModal(); else dlg.setAttribute("open", "");
+    });
+    $("api-close").addEventListener("click", () => (typeof dlg.close === "function" ? dlg.close() : dlg.removeAttribute("open")));
+    // Клик по затемнённому фону закрывает окно.
+    dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
   }
 
   // ---------- старт ----------
@@ -423,28 +610,40 @@
       if (sd) state.sel = sd;
     } catch (_) { /* ok */ }
 
+    if (!hasCharts()) document.querySelectorAll(".chart-box").forEach((el) => { el.hidden = true; });
     document.querySelectorAll(".lang button").forEach((b) => b.addEventListener("click", () => { state.lang = b.dataset.lang; applyLang(); }));
     $("slider").addEventListener("input", (e) => setHour(Number(e.target.value)));
     $("play").addEventListener("click", togglePlay);
     $("show-sensors").addEventListener("change", renderSensors);
     $("rank").addEventListener("click", (e) => { const b = e.target.closest("button[data-id]"); if (b) select(b.dataset.id); });
-
+    initDialog();
     applyLang();
-    try {
-      const [geo, fc] = await Promise.all([getJSON("data/districts.geojson"), loadForecast()]);
-      state.geo = geo; state.fc = fc;
-      if (!byId(state.sel)) state.sel = fc.districts[0].id;
-      $("api-link").href = state.apiMode ? "docs" : "https://github.com/M1koooo10/Almaty-Air-AI#api";
-      initMap();
-      renderAll();
-    } catch (e) {
-      console.error(e);
-      showError();
-    }
-    try {
-      state.model = await getJSON("data/model.json");
-      renderModel();
-    } catch (e) { console.error(e); }
+
+    const fcTask = (async () => {
+      try {
+        const [geo, fc] = await Promise.all([getJSON("data/districts.geojson").catch(() => null), loadForecast()]);
+        state.geo = geo; state.fc = fc;
+        if (!byId(state.sel)) state.sel = fc.districts[0].id;
+        if (geo) initMap(); else { $("map").hidden = true; $("map-fallback").hidden = false; $("map-fallback").textContent = T().map_fallback; }
+        renderAll();
+        if (state.model) $("f-text").textContent = T().f_text(spread(0), spread(71));
+      } catch (e) {
+        console.error(e);
+        state.fcError = true;
+        showForecastError();
+      }
+    })();
+    const modelTask = (async () => {
+      try {
+        state.model = await getJSON("data/model.json");
+        renderModel();  // метрики не ждут прогноза: живой пересчёт в FastAPI может идти десятки секунд
+      } catch (e) {
+        console.error(e);
+        state.modelError = true;
+        showModelError();
+      }
+    })();
+    await Promise.all([fcTask, modelTask]);
   }
 
   start();

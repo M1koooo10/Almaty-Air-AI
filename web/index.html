@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600&family=Unbounded:wght@500;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-  <link rel="stylesheet" href="styles.css?v=4">
+  <link rel="stylesheet" href="styles.css?v=5">
 </head>
 <body>
   <a class="skip" href="#map-section" data-i18n="skip">Перейти к карте</a>
@@ -20,15 +20,15 @@
       <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><path d="M2 26 L11 10 L15 16 L20 7 L30 26Z" fill="var(--ridge)"/><path d="M17 12 L20 7 L23 12Z" fill="#fff"/><rect x="0" y="21" width="32" height="11" fill="var(--haze)" opacity=".85"/></svg>
       <span>Almaty Air <b>AI</b></span>
     </a>
-    <nav class="nav" aria-label="Разделы">
+    <nav class="nav" data-i18n-aria="aria_nav" aria-label="Разделы">
       <a href="#map-section" data-i18n="nav_map">Карта</a>
       <a href="#how" data-i18n="nav_how">Как работает</a>
       <a href="#ethics" data-i18n="nav_ethics">Ограничения</a>
     </nav>
-    <div class="lang" role="group" aria-label="Язык / Тіл / Language">
-      <button type="button" data-lang="kk">ҚАЗ</button>
-      <button type="button" data-lang="ru" aria-pressed="true">РУС</button>
-      <button type="button" data-lang="en">ENG</button>
+    <div class="lang" role="group" aria-label="Тіл / Язык / Language">
+      <button type="button" data-lang="kk" lang="kk">ҚАЗ</button>
+      <button type="button" data-lang="ru" lang="ru" aria-pressed="true">РУС</button>
+      <button type="button" data-lang="en" lang="en">ENG</button>
     </div>
   </header>
 
@@ -37,22 +37,16 @@
     <section class="hero" aria-labelledby="hero-title">
       <svg class="skyline" viewBox="0 0 1440 520" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
         <defs>
-          <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stop-color="#DCE6EE"/><stop offset="1" stop-color="#EEF2F5"/>
-          </linearGradient>
           <linearGradient id="hazeGrad" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0" stop-color="var(--haze-top)" stop-opacity="0"/>
             <stop offset=".45" stop-color="var(--haze-mid)" stop-opacity=".55"/>
             <stop offset="1" stop-color="var(--haze-low)" stop-opacity=".92"/>
           </linearGradient>
         </defs>
-        <!-- дальний хребет -->
         <path fill="#B7C7D4" d="M0 300 L70 262 L130 280 L210 214 L262 240 L330 168 L380 205 L430 182 L505 120 L560 168 L612 150 L690 96 L742 140 L800 118 L880 70 L940 126 L1000 104 L1070 150 L1130 120 L1200 170 L1262 142 L1330 196 L1390 178 L1440 210 L1440 520 L0 520Z"/>
         <path fill="#fff" opacity=".9" d="M505 120 L528 140 L515 146 L500 134 L486 140Z M690 96 L716 118 L700 122 L688 112 L672 120Z M880 70 L910 100 L892 104 L878 92 L860 98Z M1130 120 L1150 136 L1136 140 L1124 132Z"/>
-        <!-- ближний хребет -->
         <path fill="var(--ridge)" d="M0 360 L90 318 L160 336 L240 280 L300 304 L360 250 L420 288 L470 262 L540 214 L600 256 L660 236 L730 196 L790 240 L860 222 L930 180 L990 226 L1060 206 L1120 248 L1190 230 L1260 270 L1330 252 L1440 300 L1440 520 L0 520Z"/>
         <path fill="#fff" opacity=".85" d="M540 214 L562 232 L548 236 L538 228 L524 232Z M730 196 L752 214 L738 218 L728 210 L714 216Z M930 180 L954 200 L940 204 L928 196 L914 202Z"/>
-        <!-- предгорья и город -->
         <path fill="#5B6F80" d="M0 410 L120 392 L260 402 L400 380 L560 396 L720 384 L880 398 L1040 382 L1200 396 L1440 386 L1440 520 L0 520Z"/>
         <g fill="#2B3B4C">
           <rect x="0" y="440" width="1440" height="80"/>
@@ -65,13 +59,12 @@
           <rect x="1080" y="412" width="24" height="30"/><rect x="1180" y="420" width="50" height="22"/>
           <rect x="1300" y="410" width="20" height="32"/>
         </g>
-        <!-- смог: высоту и плотность задаёт app.js -->
         <rect id="haze" x="0" y="300" width="1440" height="220" fill="url(#hazeGrad)"/>
       </svg>
 
       <div class="hero-text">
         <h1 id="hero-title" data-i18n="hero_title">Чем будет дышать Алматы в ближайшие трое суток</h1>
-        <p class="hero-now" id="hero-now" aria-live="polite">…</p>
+        <p class="hero-now" id="hero-now" aria-live="polite"><span class="skeleton" style="width:min(420px,80vw)"></span></p>
         <p class="hero-sub" data-i18n="hero_sub">Модель машинного обучения прогнозирует уровень мелкой пыли PM2.5 в каждом из восьми районов по погоде, истории наблюдений и показаниям городских датчиков.</p>
         <a class="btn" href="#map-section" data-i18n="hero_cta">Открыть карту районов</a>
       </div>
@@ -81,22 +74,25 @@
     <section id="map-section" class="workspace" aria-labelledby="map-title">
       <div class="ws-head">
         <h2 id="map-title" data-i18n="map_title">Прогноз по районам</h2>
-        <p class="issued" id="issued"></p>
+        <div class="fresh" id="fresh" aria-live="polite"><span class="skeleton" style="width:260px"></span></div>
       </div>
+      <p class="notice" id="notice" hidden></p>
 
       <div class="ws-grid">
         <div class="map-col">
           <div class="map-wrap">
-            <div id="map" role="application" aria-label="Карта районов Алматы"></div>
+            <div id="map" role="region" data-i18n-aria="aria_map" aria-label="Карта районов Алматы"></div>
+            <p class="map-fallback" id="map-fallback" hidden></p>
             <div class="legend" id="legend" aria-hidden="true"></div>
           </div>
+          <p class="map-hint muted small" data-i18n="map_hint">На телефоне карту двигают двумя пальцами, район удобнее выбрать в списке ниже.</p>
 
           <div class="timebar">
-            <button type="button" class="play" id="play" aria-label="Проиграть прогноз">
+            <button type="button" class="play" id="play" data-i18n-aria="play" aria-label="Проиграть прогноз">
               <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path id="play-icon" d="M7 5 L19 12 L7 19Z" fill="currentColor"/></svg>
             </button>
             <div class="slider-box">
-              <label for="slider" class="time-label" id="time-label">Сейчас</label>
+              <label for="slider" class="time-label" id="time-label" data-i18n="now">Сейчас</label>
               <input type="range" id="slider" min="0" max="72" value="0" step="1">
               <div class="ticks" id="ticks" aria-hidden="true"></div>
             </div>
@@ -105,24 +101,37 @@
           <label class="toggle"><input type="checkbox" id="show-sensors" checked> <span data-i18n="show_sensors">Показать датчики</span> <span class="muted" id="sensor-count"></span></label>
 
           <div class="ranking">
-            <h3 id="rank-title" data-i18n="rank_title">Районы в выбранный час</h3>
-            <ol id="rank" class="rank-list"></ol>
+            <h3 data-i18n="rank_title">Районы: от чистого воздуха к грязному</h3>
+            <ol id="rank" class="rank-list">
+              <li><span class="skeleton"></span></li><li><span class="skeleton"></span></li>
+              <li><span class="skeleton"></span></li><li><span class="skeleton"></span></li>
+            </ol>
+          </div>
+
+          <div class="scale-box">
+            <h3 data-i18n="scale_title">Шкала качества воздуха</h3>
+            <p class="muted small" data-i18n="scale_note">Категории US EPA (2024) для среднего PM2.5. Рекомендуемый ВОЗ среднегодовой уровень — 5 мкг/м³.</p>
+            <ul class="scale" id="scale"></ul>
           </div>
         </div>
 
         <aside class="panel" id="panel" aria-live="polite">
           <div class="panel-head">
-            <h3 id="d-name">—</h3>
-            <span class="chip" id="d-chip">—</span>
+            <h3 id="d-name"><span class="skeleton" style="width:180px"></span></h3>
+            <span class="chip" id="d-chip"></span>
           </div>
-          <p class="d-now" id="d-now"></p>
+          <p class="d-now" id="d-now"><span class="skeleton" style="width:240px"></span></p>
           <p class="advice" id="d-advice"></p>
 
-          <div class="chart-box"><canvas id="d-chart" aria-label="График прогноза PM2.5 на 72 часа" role="img"></canvas></div>
+          <div class="chart-box"><canvas id="d-chart" role="img" data-i18n-aria="aria_dchart" aria-label="График прогноза PM2.5 на 72 часа"></canvas></div>
 
           <div class="days" id="d-days"></div>
 
-          <p class="walk" id="d-walk"></p>
+          <div class="tips">
+            <h4 data-i18n="tips_title">Советы на ближайшие 48 часов</h4>
+            <ul id="d-tips" class="tip-list"></ul>
+            <p class="muted small" data-i18n="tips_note">Это бытовые подсказки по прогнозу, а не медицинские рекомендации.</p>
+          </div>
 
           <div class="why">
             <h4 data-i18n="why_title">Почему такой прогноз</h4>
@@ -140,28 +149,36 @@
       <p class="lead" data-i18n="how_lead">Прогноз обновляется каждые три часа. Это пять шагов — от сырых данных до карты.</p>
 
       <ol class="pipeline">
-        <li><h3 data-i18n="p1_t">Сбор данных</h3><p data-i18n="p1_d">Погода ERA5 и PM2.5 (CAMS) за каждый час с августа 2022 года — более 37 тысяч часов наблюдений.</p></li>
-        <li><h3 data-i18n="p2_t">Признаки</h3><p data-i18n="p2_d">34 признака: ветер и часы штиля, высота слоя перемешивания (инверсия), мороз, влажность, отопительный сезон, время суток, текущий уровень пыли.</p></li>
-        <li><h3 data-i18n="p3_t">CatBoost</h3><p data-i18n="p3_d">Градиентный бустинг учится предсказывать PM2.5 на 1–72 часа вперёд. Дальность прогноза — тоже признак, поэтому одна модель покрывает все горизонты.</p></li>
-        <li><h3 data-i18n="p4_t">Привязка к датчикам</h3><p data-i18n="p4_d">Около 120 датчиков городской сети показывают реальный уровень в каждом районе. Поправка переносится на прогноз и плавно ослабевает с дальностью.</p></li>
-        <li><h3 data-i18n="p5_t">Объяснение</h3><p data-i18n="p5_d">SHAP-значения показывают, какие факторы подняли или снизили прогноз — модель не «чёрный ящик».</p></li>
+        <li><h3 data-i18n="p1_t">Сбор данных</h3><p data-i18n="p1_d"></p></li>
+        <li><h3 data-i18n="p2_t">Признаки</h3><p data-i18n="p2_d"></p></li>
+        <li><h3 data-i18n="p3_t">CatBoost + инерция</h3><p id="p3-d"></p></li>
+        <li><h3 data-i18n="p4_t">Привязка к датчикам</h3><p data-i18n="p4_d"></p></li>
+        <li><h3 data-i18n="p5_t">Объяснение</h3><p data-i18n="p5_d"></p></li>
       </ol>
 
+      <div class="formula">
+        <h3 data-i18n="f_title">Как поправка датчиков затухает с дальностью прогноза</h3>
+        <p class="formula-eq"><code>k(h) = 1 + (r − 1) · (0.35 + 0.65 · e<sup>−h/18</sup>)</code></p>
+        <p id="f-text"></p>
+      </div>
+
       <div class="metrics-grid">
-        <div class="metric-block">
+        <div class="metric-block wide">
           <h3 data-i18n="m_title">Проверка на будущем</h3>
-          <p class="muted small" id="m-split"></p>
-          <table class="mtable" id="m-table"></table>
-          <p class="muted small" data-i18n="m_note">MAE — средняя ошибка в мкг/м³ (меньше — лучше). «Инерция» — считать, что будет как сейчас. «Климатология» — среднее для этого месяца и часа.</p>
+          <dl class="split" id="m-split"><div><dd><span class="skeleton" style="width:260px"></span></dd></div></dl>
+          <p class="muted small" id="m-gap"></p>
+          <div class="table-scroll"><table class="mtable" id="m-table"></table></div>
+          <p class="muted small" data-i18n="m_note"></p>
+          <p class="data-note" data-i18n="m_target"></p>
         </div>
         <div class="metric-block">
           <h3 data-i18n="h_title">Ошибка по дальности прогноза</h3>
-          <div class="chart-box tall"><canvas id="h-chart" role="img" aria-label="Ошибка прогноза в зависимости от горизонта"></canvas></div>
-          <p class="muted small" data-i18n="h_note">На 1–2 часа простая инерция пока точнее; модель выигрывает с трёх часов и дальше.</p>
+          <div class="chart-box tall"><canvas id="h-chart" role="img" data-i18n-aria="h_title" aria-label="Ошибка по дальности прогноза"></canvas></div>
+          <p class="muted small" id="h-note"></p>
         </div>
-        <div class="metric-block wide">
+        <div class="metric-block">
           <h3 data-i18n="ex_title">Прошлая зима: прогноз на сутки вперёд и реальность</h3>
-          <div class="chart-box tall"><canvas id="ex-chart" role="img" aria-label="Пример прогноза зимой 2025–2026"></canvas></div>
+          <div class="chart-box tall"><canvas id="ex-chart" role="img" data-i18n-aria="ex_title" aria-label="Прошлая зима"></canvas></div>
         </div>
         <div class="metric-block wide">
           <h3 data-i18n="imp_title">Что сильнее всего влияет на прогноз</h3>
@@ -174,12 +191,13 @@
     <section id="ethics" class="ethics" aria-labelledby="ethics-title">
       <h2 id="ethics-title" data-i18n="eth_title">Ограничения и этика</h2>
       <ul class="eth-list">
-        <li data-i18n="eth_1">Это прогноз, а не измерение. Ошибка в среднем около 6 мкг/м³, зимой больше. Ориентируйтесь на категорию, а не на точное число.</li>
-        <li data-i18n="eth_2">Сайт не даёт медицинских советов. Людям с астмой и болезнями сердца стоит следовать рекомендациям врача.</li>
-        <li data-i18n="eth_3">Мы не собираем данные о посетителях: нет регистрации, cookies и трекеров.</li>
-        <li data-i18n="eth_4">История обучения — модельные данные CAMS, которые в Алматы занижают пики смога. Поэтому прогноз привязывается к реальным датчикам.</li>
-        <li data-i18n="eth_5">Недорогие датчики (AirGradient) завышают показания при влажности выше 80–90%. Используем медиану по району, чтобы один сбойный датчик не искажал картину.</li>
-        <li data-i18n="eth_6">Весь код, данные и метрики открыты на GitHub — результат можно проверить и воспроизвести.</li>
+        <li id="eth-1"></li>
+        <li data-i18n="eth_2"></li>
+        <li data-i18n="eth_3"></li>
+        <li data-i18n="eth_4"></li>
+        <li data-i18n="eth_5"></li>
+        <li data-i18n="eth_7"></li>
+        <li data-i18n="eth_6"></li>
       </ul>
     </section>
   </main>
@@ -191,13 +209,37 @@
     </div>
     <div class="foot-links">
       <a href="https://github.com/M1koooo10/Almaty-Air-AI" rel="noopener">GitHub</a>
-      <a href="docs" id="api-link" data-i18n="foot_api">API</a>
+      <button type="button" class="linklike" id="api-open" data-i18n="foot_api">API и данные</button>
     </div>
   </footer>
 
+  <dialog id="api-dialog" aria-labelledby="api-title">
+    <div class="dlg-head">
+      <h2 id="api-title" data-i18n="api_title">Открытые данные и API</h2>
+      <button type="button" class="dlg-close" id="api-close" data-i18n-aria="close" aria-label="Закрыть">×</button>
+    </div>
+    <p data-i18n="api_intro"></p>
+    <ul class="api-list">
+      <li><a href="data/forecast.json" target="_blank" rel="noopener"><code>data/forecast.json</code></a> — <span data-i18n="api_fc"></span></li>
+      <li><a href="data/model.json" target="_blank" rel="noopener"><code>data/model.json</code></a> — <span data-i18n="api_model"></span></li>
+      <li><a href="data/districts.geojson" target="_blank" rel="noopener"><code>data/districts.geojson</code></a> — <span data-i18n="api_geo"></span></li>
+    </ul>
+    <h3 data-i18n="api_example">Пример ответа</h3>
+    <pre class="api-pre" id="api-example"></pre>
+    <h3 data-i18n="api_local_t">REST API при локальном запуске</h3>
+    <p data-i18n="api_local"></p>
+    <pre class="api-pre">uvicorn api.main:app
+GET /api/forecast
+GET /api/forecast/{district_id}
+GET /api/sensors
+GET /api/model
+GET /api/aqi?pm25=42
+GET /docs</pre>
+  </dialog>
+
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
-  <script src="i18n.js?v=4"></script>
-  <script src="app.js?v=4"></script>
+  <script src="i18n.js?v=5"></script>
+  <script src="app.js?v=5"></script>
 </body>
 </html>

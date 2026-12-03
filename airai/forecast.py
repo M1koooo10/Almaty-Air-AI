@@ -4,9 +4,17 @@
 1. Прогноз погоды Open-Meteo для каждого района (+3 прошедших дня для скользящих окон).
 2. Текущий фон PM2.5 (CAMS) — «состояние атмосферы» в момент выпуска прогноза.
 3. CatBoost предсказывает PM2.5 на 1..72 ч для каждого района по его собственной погоде.
+   На горизонтах до 8 ч прогноз смешивается с инерцией (airai/blend.py, веса из валидации).
 4. Поправка по живым датчикам AirGradient: модель обучена на модельных данных CAMS,
-   а датчики показывают реальный уровень в каждом районе. Отношение «датчики / CAMS»
-   переносится на прогноз и плавно затухает с горизонтом (как MOS-коррекция в метеорологии).
+   а датчики показывают реальный уровень в каждом районе. Отношение r = «медиана датчиков
+   района / CAMS сейчас» переносится на прогноз с весом, который затухает с горизонтом:
+
+       k(h) = 1 + (r − 1) · (0.35 + 0.65 · exp(−h / 18))
+
+   При h → 72 ч вес стремится к 0.35, а не к нулю: районные различия (частный сектор
+   с печным отоплением, рельеф) устойчивы, поэтому 35% поправки сохраняются. Константы
+   0.35 и 18 ч — экспертная оценка: истории наблюдений по районам пока нет, подобрать их
+   по данным нельзя. Это ограничение честно описано в README и на сайте.
 5. SHAP-значения CatBoost объясняют, какие факторы подняли или снизили прогноз.
 
 Запуск:  python -m airai.forecast   (печатает сводку и пишет web/data/forecast.json)
@@ -24,6 +32,7 @@ import numpy as np
 import pandas as pd
 from catboost import CatBoostRegressor, Pool
 
+from . import blend
 from .aqi import category, pm25_to_aqi
 from .config import DISTRICTS, FORECAST_HOURS, MODELS_DIR, TIMEZONE, WEB_DIR
 from .data_sources import airgradient_almaty, pm25_recent, weather_forecast
@@ -33,6 +42,8 @@ from .geo import district_of
 CITY = (43.25, 76.92)
 MIN_SENSORS = 3          # сколько датчиков нужно району, чтобы доверять его медиане полностью
 RATIO_CLIP = (0.3, 4.0)  # защита от аномалий
+DECAY_FLOOR = 0.35       # доля поправки датчиков, которая сохраняется на дальних горизонтах
+DECAY_TAU_H = 18.0       # характерное время затухания поправки, часы
 
 FACTOR_GROUPS = {
     "wind": ["wind_speed_10m", "wind_gusts_10m", "wind_u", "wind_v", "wind_speed_24h", "calm_hours_24h"],
@@ -76,7 +87,7 @@ def district_ratio(sensors: list[dict], d_id: str, city_median: float | None, ca
 
 def ratio_weight(h: np.ndarray) -> np.ndarray:
     """Насколько сильно переносить поправку датчиков на горизонт h часов."""
-    return 0.35 + 0.65 * np.exp(-h / 18.0)
+    return DECAY_FLOOR + (1 - DECAY_FLOOR) * np.exp(-h / DECAY_TAU_H)
 
 
 def explain(model: CatBoostRegressor, X: pd.DataFrame) -> tuple[float, list[dict]]:
@@ -111,6 +122,7 @@ def make_forecast(now: datetime | None = None) -> dict:
     now = now or datetime.now(tz)
     t0 = pd.Timestamp(now.replace(minute=0, second=0, microsecond=0, tzinfo=None))
     model = load_model()
+    weights = blend.load()
 
     # 1. Погода для 8 районов + центр
     points = [(d["lat"], d["lon"]) for d in DISTRICTS]
@@ -126,9 +138,9 @@ def make_forecast(now: datetime | None = None) -> dict:
 
     # 3. Живые датчики
     try:
-        sensors = airgradient_almaty()
+        sensors, sensors_listed = airgradient_almaty()
     except Exception:
-        sensors = []
+        sensors, sensors_listed = [], 0
     for s in sensors:
         s["district"] = district_of(s["lat"], s["lon"])
     in_city = [s["pm25"] for s in sensors if s["district"]]
@@ -155,7 +167,7 @@ def make_forecast(now: datetime | None = None) -> dict:
             X[k] = v
         X["horizon"] = horizons
         X = X[FEATURES]
-        base_pred = np.expm1(model.predict(X))
+        base_pred = blend.apply(horizons, state["pm25_now"], np.expm1(model.predict(X)), weights)
 
         ratio, level_now, n_sens = district_ratio(sensors, d["id"], city_median, cams_now)
         k = 1 + (ratio - 1) * ratio_weight(horizons)
@@ -210,7 +222,13 @@ def make_forecast(now: datetime | None = None) -> dict:
             "cams_now": _r(cams_now),
             "cams_ok": cams_ok,
             "sensors_total": len(sensors),
+            "sensors_listed": sensors_listed,
             "sensors_in_city": len(in_city),
+        },
+        "method": {
+            "blend_weights": {str(k): v for k, v in weights.items()},
+            "sensor_decay": {"floor": DECAY_FLOOR, "tau_h": DECAY_TAU_H, "ratio_clip": list(RATIO_CLIP),
+                             "min_sensors": MIN_SENSORS},
         },
         "districts": districts_out,
         "sensors": [{k: s[k] for k in ("id", "name", "lat", "lon", "pm25", "district", "timestamp")} for s in sensors],
@@ -228,7 +246,8 @@ def main() -> None:
     out = WEB_DIR / "data" / "forecast.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(fc, ensure_ascii=False, separators=(",", ":")), "utf-8")
-    print(f"issue {fc['issue_time']}  sensors {fc['city']['sensors_in_city']}/{fc['city']['sensors_total']}  "
+    print(f"issue {fc['issue_time']}  sensors in city {fc['city']['sensors_in_city']}, online "
+          f"{fc['city']['sensors_total']} of {fc['city']['sensors_listed']}  "
           f"city now PM2.5={fc['city']['now']['pm25']}  CAMS={fc['city']['cams_now']}")
     for d in fc["districts"]:
         print(f"  {d['id']:10s} now={d['now']['pm25']:>6} (n={d['now']['sensors']:>2})  ratio={d['sensor_ratio']:<5} "

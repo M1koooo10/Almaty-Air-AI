@@ -101,16 +101,21 @@ def pm25_recent(lat: float, lon: float, past_days: int = 3) -> pd.DataFrame:
     return _hourly_frame(p).rename(columns={"pm2_5": "pm25"})
 
 
-def airgradient_almaty() -> list[dict]:
-    """Текущие показания датчиков AirGradient в Алматы (публичный API, без ключа)."""
+def airgradient_almaty() -> tuple[list[dict], int]:
+    """Текущие показания датчиков AirGradient в Алматы (публичный API, без ключа).
+
+    Возвращает (работающие датчики с данными, всего датчиков сети в районе Алматы).
+    """
     rows = _get_json(AIRGRADIENT_URL, timeout=90)
     lat0, lon0, lat1, lon1 = ALMATY_BBOX
     out = []
+    listed = 0
     for r in rows:
         lat, lon, pm = r.get("latitude"), r.get("longitude"), r.get("pm02")
-        if lat is None or lon is None or pm is None or r.get("offline"):
+        if lat is None or lon is None or not (lat0 <= lat <= lat1 and lon0 <= lon <= lon1):
             continue
-        if not (lat0 <= lat <= lat1 and lon0 <= lon <= lon1):
+        listed += 1
+        if pm is None or r.get("offline"):
             continue
         out.append({
             "id": r.get("locationId"),
@@ -122,4 +127,4 @@ def airgradient_almaty() -> list[dict]:
             "temp": r.get("atmp"),
             "timestamp": r.get("timestamp"),
         })
-    return out
+    return out, listed

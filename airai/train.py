@@ -19,6 +19,7 @@ import numpy as np
 import pandas as pd
 from catboost import CatBoostRegressor, Pool
 
+from . import blend
 from .aqi import category
 from .config import MODELS_DIR, RAW_DIR, WEB_DIR
 from .features import FEATURE_LABELS, FEATURES, calendar_features, weather_features
@@ -97,8 +98,23 @@ def metrics(y: np.ndarray, p: np.ndarray) -> dict:
         "rmse": round(float(np.sqrt(np.mean(err ** 2))), 2),
         "r2": round(1 - ss_res / ss_tot, 3),
         "aqi_category_accuracy": round(float(np.mean([a == b for a, b in zip(cat_true, cat_pred)])), 3),
+        "aqi_category_macro_f1": round(macro_f1(cat_true, cat_pred), 3),
         "n": int(len(y)),
     }
+
+
+def macro_f1(true: list, pred: list) -> float:
+    """Macro-F1 по категориям AQI (среднее F1 по всем встретившимся категориям)."""
+    labels = sorted(set(true) | set(pred))
+    f1s = []
+    for c in labels:
+        tp = sum(1 for a, b in zip(true, pred) if a == c and b == c)
+        fp = sum(1 for a, b in zip(true, pred) if a != c and b == c)
+        fn = sum(1 for a, b in zip(true, pred) if a == c and b != c)
+        p = tp / (tp + fp) if tp + fp else 0.0
+        r = tp / (tp + fn) if tp + fn else 0.0
+        f1s.append(2 * p * r / (p + r) if p + r else 0.0)
+    return float(np.mean(f1s))
 
 
 def main() -> None:
@@ -116,33 +132,28 @@ def main() -> None:
     best_iter = int(model.get_best_iteration()) + 1
     print("best iteration:", best_iter)
 
+    # --- Гибрид с инерцией: веса подбираются только на валидации ---
+    val_pred = np.expm1(model.predict(val[FEATURES]))
+    weights = blend.fit_weights(val["horizon"].to_numpy(), val["pm25_now"].to_numpy(), val_pred, val["y"].to_numpy())
+    print("blend weights (validation):", weights)
+
     # --- Оценка на будущем периоде (сентябрь 2025 → конец данных) ---
     pred = np.expm1(model.predict(test[FEATURES]))
     y = test["y"].to_numpy()
     persistence = test["pm25_now"].to_numpy()
+    hybrid = blend.apply(test["horizon"].to_numpy(), persistence, pred, weights)
     clim_tbl = train.assign(m=train["t_target"].dt.month, hh=train["t_target"].dt.hour).groupby(["m", "hh"])["y"].mean()
     clim = clim_tbl.reindex(pd.MultiIndex.from_arrays([test["t_target"].dt.month, test["t_target"].dt.hour])).to_numpy()
 
-    overall = {
-        "catboost": metrics(y, pred),
-        "persistence": metrics(y, persistence),
-        "climatology": metrics(y, clim),
-    }
+    methods = {"hybrid": hybrid, "catboost": pred, "persistence": persistence, "climatology": clim}
+    overall = {k: metrics(y, v) for k, v in methods.items()}
+    # Зима = отопительный сезон с самым сильным смогом: ноябрь–февраль.
     winter = test["t_target"].dt.month.isin([11, 12, 1, 2]).to_numpy()
-    winter_m = {
-        "catboost": metrics(y[winter], pred[winter]),
-        "persistence": metrics(y[winter], persistence[winter]),
-        "climatology": metrics(y[winter], clim[winter]),
-    }
+    winter_m = {k: metrics(y[winter], v[winter]) for k, v in methods.items()}
     by_h = []
     for h in HORIZONS:
         m = (test["horizon"] == h).to_numpy()
-        by_h.append({
-            "h": h,
-            "catboost": round(float(np.mean(np.abs(pred[m] - y[m]))), 2),
-            "persistence": round(float(np.mean(np.abs(persistence[m] - y[m]))), 2),
-            "climatology": round(float(np.mean(np.abs(clim[m] - y[m]))), 2),
-        })
+        by_h.append({"h": h, **{k: round(float(np.mean(np.abs(v[m] - y[m]))), 2) for k, v in methods.items()}})
     print(json.dumps(overall, indent=1))
 
     # Пример: как модель прогнозировала на сутки вперёд прошлой зимой.
@@ -162,6 +173,7 @@ def main() -> None:
     final.fit(pool(data))
     MODELS_DIR.mkdir(exist_ok=True)
     final.save_model(str(MODELS_DIR / "catboost_pm25.cbm"))
+    blend.save(weights)
 
     imp = final.get_feature_importance(type="PredictionValuesChange")
     importance = sorted(
@@ -183,10 +195,17 @@ def main() -> None:
         "best_iteration": best_iter,
         "params": {k: v for k, v in PARAMS.items() if k not in ("verbose", "thread_count", "allow_writing_files")},
         "split": {
-            "train": f"{df.index.min().date()} → {(VAL_START - GAP).date()}",
-            "validation": f"{VAL_START.date()} → {(TEST_START - GAP).date()}",
-            "test": f"{TEST_START.date()} → {df.index.max().date()}",
+            # даты целевых часов в каждой части. Части разделены по моменту выпуска прогноза
+            # с зазором 72 ч, поэтому ни один целевой час не попадает в две части сразу.
+            "train": f"{train['t_target'].min().date()} → {train['t_target'].max().date()}",
+            "validation": f"{val['t_target'].min().date()} → {val['t_target'].max().date()}",
+            "test": f"{test['t_target'].min().date()} → {test['t_target'].max().date()}",
+            "gap_hours": int(GAP / pd.Timedelta(hours=1)),
         },
+        "target": "CAMS PM2.5 (Open-Meteo Air Quality), центр Алматы — не показания наземных датчиков",
+        "winter_months": [11, 12, 1, 2],
+        "blend": {"weights": {str(k): v for k, v in weights.items()}, "zero_from_h": blend.BLEND_ZERO_H,
+                  "fitted_on": "validation"},
         "test_overall": overall,
         "test_winter": winter_m,
         "test_by_horizon": by_h,

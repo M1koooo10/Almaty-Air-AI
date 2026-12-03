@@ -1,7 +1,7 @@
 {
  "model": "CatBoostRegressor",
  "version": "2026.12.03",
- "trained_at": "2026-12-03T18:26:37",
+ "trained_at": "2026-12-03T19:22:27",
  "data_period": [
   "2022-08-01",
   "2026-11-27"
@@ -77,16 +77,44 @@
   "random_seed": 42
  },
  "split": {
-  "train": "2022-08-01 → 2024-12-29",
-  "validation": "2025-01-01 → 2025-08-29",
-  "test": "2025-09-01 → 2026-11-27"
+  "train": "2022-08-06 → 2024-12-31",
+  "validation": "2025-01-01 → 2025-08-31",
+  "test": "2025-09-01 → 2026-11-27",
+  "gap_hours": 72
+ },
+ "target": "CAMS PM2.5 (Open-Meteo Air Quality), центр Алматы — не показания наземных датчиков",
+ "winter_months": [
+  11,
+  12,
+  1,
+  2
+ ],
+ "blend": {
+  "weights": {
+   "1": 0.8,
+   "2": 0.45,
+   "3": 0.3,
+   "4": 0.15,
+   "6": 0.05
+  },
+  "zero_from_h": 8,
+  "fitted_on": "validation"
  },
  "test_overall": {
+  "hybrid": {
+   "mae": 5.62,
+   "rmse": 7.79,
+   "r2": 0.601,
+   "aqi_category_accuracy": 0.831,
+   "aqi_category_macro_f1": 0.469,
+   "n": 72305
+  },
   "catboost": {
    "mae": 5.75,
    "rmse": 7.9,
    "r2": 0.59,
    "aqi_category_accuracy": 0.828,
+   "aqi_category_macro_f1": 0.445,
    "n": 72305
   },
   "persistence": {
@@ -94,6 +122,7 @@
    "rmse": 12.68,
    "r2": -0.057,
    "aqi_category_accuracy": 0.713,
+   "aqi_category_macro_f1": 0.399,
    "n": 72305
   },
   "climatology": {
@@ -101,15 +130,25 @@
    "rmse": 9.34,
    "r2": 0.427,
    "aqi_category_accuracy": 0.8,
+   "aqi_category_macro_f1": 0.34,
    "n": 72305
   }
  },
  "test_winter": {
+  "hybrid": {
+   "mae": 7.42,
+   "rmse": 9.9,
+   "r2": 0.515,
+   "aqi_category_accuracy": 0.754,
+   "aqi_category_macro_f1": 0.488,
+   "n": 23520
+  },
   "catboost": {
    "mae": 7.51,
    "rmse": 9.99,
    "r2": 0.506,
    "aqi_category_accuracy": 0.752,
+   "aqi_category_macro_f1": 0.468,
    "n": 23520
   },
   "persistence": {
@@ -117,6 +156,7 @@
    "rmse": 17.53,
    "r2": -0.521,
    "aqi_category_accuracy": 0.543,
+   "aqi_category_macro_f1": 0.353,
    "n": 23520
   },
   "climatology": {
@@ -124,126 +164,147 @@
    "rmse": 11.75,
    "r2": 0.317,
    "aqi_category_accuracy": 0.664,
+   "aqi_category_macro_f1": 0.323,
    "n": 23520
   }
  },
  "test_by_horizon": [
   {
    "h": 1,
+   "hybrid": 2.45,
    "catboost": 4.2,
    "persistence": 2.64,
    "climatology": 6.87
   },
   {
    "h": 2,
+   "hybrid": 4.23,
    "catboost": 4.75,
    "persistence": 5.17,
    "climatology": 6.9
   },
   {
    "h": 3,
+   "hybrid": 4.68,
    "catboost": 4.97,
    "persistence": 6.46,
    "climatology": 6.81
   },
   {
    "h": 4,
+   "hybrid": 5.23,
    "catboost": 5.31,
    "persistence": 7.75,
    "climatology": 6.87
   },
   {
    "h": 6,
+   "hybrid": 5.56,
    "catboost": 5.56,
    "persistence": 9.42,
    "climatology": 6.81
   },
   {
    "h": 8,
+   "hybrid": 5.83,
    "catboost": 5.83,
    "persistence": 9.86,
    "climatology": 6.9
   },
   {
    "h": 10,
+   "hybrid": 5.9,
    "catboost": 5.9,
    "persistence": 9.96,
    "climatology": 6.87
   },
   {
    "h": 12,
+   "hybrid": 5.89,
    "catboost": 5.89,
    "persistence": 9.97,
    "climatology": 6.82
   },
   {
    "h": 15,
+   "hybrid": 5.94,
    "catboost": 5.94,
    "persistence": 10.33,
    "climatology": 6.82
   },
   {
    "h": 18,
+   "hybrid": 5.97,
    "catboost": 5.97,
    "persistence": 10.44,
    "climatology": 6.82
   },
   {
    "h": 21,
+   "hybrid": 5.94,
    "catboost": 5.94,
    "persistence": 8.96,
    "climatology": 6.82
   },
   {
    "h": 24,
+   "hybrid": 5.88,
    "catboost": 5.88,
    "persistence": 7.37,
    "climatology": 6.82
   },
   {
    "h": 30,
+   "hybrid": 6.08,
    "catboost": 6.08,
    "persistence": 10.99,
    "climatology": 6.82
   },
   {
    "h": 36,
+   "hybrid": 6.13,
    "catboost": 6.13,
    "persistence": 10.8,
    "climatology": 6.82
   },
   {
    "h": 42,
+   "hybrid": 6.14,
    "catboost": 6.14,
    "persistence": 11.11,
    "climatology": 6.82
   },
   {
    "h": 48,
+   "hybrid": 6.03,
    "catboost": 6.03,
    "persistence": 8.01,
    "climatology": 6.82
   },
   {
    "h": 54,
+   "hybrid": 6.14,
    "catboost": 6.14,
    "persistence": 11.11,
    "climatology": 6.82
   },
   {
    "h": 60,
+   "hybrid": 6.15,
    "catboost": 6.15,
    "persistence": 10.88,
    "climatology": 6.82
   },
   {
    "h": 66,
+   "hybrid": 6.14,
    "catboost": 6.14,
    "persistence": 11.18,
    "climatology": 6.82
   },
   {
    "h": 72,
+   "hybrid": 6.08,
    "catboost": 6.08,
    "persistence": 8.09,
    "climatology": 6.83
@@ -2117,5 +2178,5 @@
    25.7
   ]
  },
- "train_seconds": 28.8
+ "train_seconds": 25.2
 }

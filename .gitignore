@@ -9,3 +9,6 @@ catboost_info/
 .idea/
 .DS_Store
 Thumbs.db
+.env
+*.env
+*.log

@@ -8,6 +8,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from airai import blend  # noqa: E402
 from airai.aqi import category, pm25_to_aqi  # noqa: E402
 from airai.config import MODELS_DIR, WEATHER_VARS  # noqa: E402
 from airai.features import FEATURES, calendar_features, heating_season, state_features, weather_features  # noqa: E402
@@ -56,6 +57,34 @@ def test_sensor_correction_is_bounded():
     assert ratio == 1.0
     w = ratio_weight(np.array([1, 24, 72]))
     assert w[0] > w[1] > w[2] >= 0.35
+
+
+def test_sensor_decay_formula():
+    # k(h) = 1 + (r − 1) · (0.35 + 0.65 · e^(−h/18)): у h=0 поправка полная, дальше стремится к 35%.
+    w = ratio_weight(np.array([0, 18, 72, 1000]))
+    assert w[0] == pytest.approx(1.0)
+    assert w[1] == pytest.approx(0.35 + 0.65 * np.exp(-1))
+    assert w[3] == pytest.approx(0.35, abs=1e-6)
+
+
+def test_blend_weights_interpolate_and_vanish():
+    weights = {1: 0.8, 2: 0.4, 6: 0.1}
+    w = blend.weight(np.array([1, 2, 4, 6, 7, 8, 24, 72]), weights)
+    assert list(w[:2]) == [0.8, 0.4]
+    assert w[2] == pytest.approx(0.25)  # середина между 2 ч (0.4) и 6 ч (0.1)
+    assert w[4] == pytest.approx(0.05)  # между 6 ч (0.1) и 8 ч (0)
+    assert all(w[5:] == 0)               # с 8 ч — чистый CatBoost
+    out = blend.apply(np.array([1, 24]), np.array([10.0, 10.0]), np.array([20.0, 20.0]), weights)
+    assert out[0] == pytest.approx(0.8 * 10 + 0.2 * 20) and out[1] == 20.0
+    assert all(blend.weight(np.array([1, 3]), {}) == 0)  # нет весов → без смешивания
+
+
+def test_blend_fit_uses_persistence_when_it_is_exact():
+    rng = np.random.default_rng(1)
+    y = rng.random(200) * 50
+    h = np.array([1] * 100 + [12] * 100)
+    weights = blend.fit_weights(h, y.copy(), y + 10, y)  # инерция идеальна, модель смещена
+    assert weights == {1: 1.0}  # горизонты > 6 ч не смешиваются
 
 
 @pytest.mark.skipif(not (MODELS_DIR / "catboost_pm25.cbm").exists(), reason="модель не обучена")
