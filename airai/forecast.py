@@ -1,0 +1,240 @@
+"""Боевой прогноз PM2.5 по районам Алматы на 72 часа.
+
+Шаги:
+1. Прогноз погоды Open-Meteo для каждого района (+3 прошедших дня для скользящих окон).
+2. Текущий фон PM2.5 (CAMS) — «состояние атмосферы» в момент выпуска прогноза.
+3. CatBoost предсказывает PM2.5 на 1..72 ч для каждого района по его собственной погоде.
+4. Поправка по живым датчикам AirGradient: модель обучена на модельных данных CAMS,
+   а датчики показывают реальный уровень в каждом районе. Отношение «датчики / CAMS»
+   переносится на прогноз и плавно затухает с горизонтом (как MOS-коррекция в метеорологии).
+5. SHAP-значения CatBoost объясняют, какие факторы подняли или снизили прогноз.
+
+Запуск:  python -m airai.forecast   (печатает сводку и пишет web/data/forecast.json)
+"""
+from __future__ import annotations
+
+import json
+import math
+import statistics
+from datetime import datetime
+from functools import lru_cache
+from zoneinfo import ZoneInfo
+
+import numpy as np
+import pandas as pd
+from catboost import CatBoostRegressor, Pool
+
+from .aqi import category, pm25_to_aqi
+from .config import DISTRICTS, FORECAST_HOURS, MODELS_DIR, TIMEZONE, WEB_DIR
+from .data_sources import airgradient_almaty, pm25_recent, weather_forecast
+from .features import FEATURES, calendar_features, state_features, weather_features
+from .geo import district_of
+
+CITY = (43.25, 76.92)
+MIN_SENSORS = 3          # сколько датчиков нужно району, чтобы доверять его медиане полностью
+RATIO_CLIP = (0.3, 4.0)  # защита от аномалий
+
+FACTOR_GROUPS = {
+    "wind": ["wind_speed_10m", "wind_gusts_10m", "wind_u", "wind_v", "wind_speed_24h", "calm_hours_24h"],
+    "inversion": ["boundary_layer_height", "blh_min_12h"],
+    "temperature": ["temperature_2m", "temp_24h", "temp_change_24h", "dew_point_2m"],
+    "humidity": ["relative_humidity_2m", "rh_24h", "precipitation", "precip_24h", "snowfall", "snow_24h", "cloud_cover"],
+    "pressure": ["surface_pressure", "pressure_change_24h"],
+    "sun": ["shortwave_radiation"],
+    "daytime": ["hour", "hour_issue"],
+    "season": ["doy_sin", "doy_cos", "heating_season"],
+    "weekday": ["dow", "is_weekend"],
+    "current": ["pm25_now", "pm25_24h", "pm25_trend_6h", "horizon"],
+}
+
+
+@lru_cache(maxsize=1)
+def load_model() -> CatBoostRegressor:
+    m = CatBoostRegressor()
+    m.load_model(str(MODELS_DIR / "catboost_pm25.cbm"))
+    return m
+
+
+def _r(x, n=1):
+    return None if x is None or (isinstance(x, float) and math.isnan(x)) else round(float(x), n)
+
+
+def district_ratio(sensors: list[dict], d_id: str, city_median: float | None, cams_now: float) -> tuple[float, float | None, int]:
+    """Отношение реального уровня в районе к фону CAMS, со «сжатием» к городской медиане при малом числе датчиков."""
+    vals = [s["pm25"] for s in sensors if s["district"] == d_id]
+    n = len(vals)
+    if city_median is None:
+        return 1.0, None, 0
+    if n == 0:
+        level = city_median
+    else:
+        med = statistics.median(vals)
+        level = (n * med + MIN_SENSORS * city_median) / (n + MIN_SENSORS) if n < MIN_SENSORS else med
+    ratio = float(np.clip(level / max(cams_now, 1.0), *RATIO_CLIP))
+    return ratio, level, n
+
+
+def ratio_weight(h: np.ndarray) -> np.ndarray:
+    """Насколько сильно переносить поправку датчиков на горизонт h часов."""
+    return 0.35 + 0.65 * np.exp(-h / 18.0)
+
+
+def explain(model: CatBoostRegressor, X: pd.DataFrame) -> tuple[float, list[dict]]:
+    """SHAP по группам факторов, усреднённый за ближайшие 24 часа. Эффект в процентах."""
+    shap = model.get_feature_importance(Pool(X), type="ShapValues")  # (n, f+1), лог-шкала
+    base = float(np.expm1(shap[0, -1]))
+    mean_contrib = shap[:24, :-1].mean(axis=0)
+    idx = {f: i for i, f in enumerate(FEATURES)}
+    out = []
+    for g, feats in FACTOR_GROUPS.items():
+        s = float(sum(mean_contrib[idx[f]] for f in feats))
+        out.append({"factor": g, "effect_pct": round((math.exp(s) - 1) * 100, 1)})
+    out.sort(key=lambda r: -abs(r["effect_pct"]))
+    return base, out
+
+
+def best_window(times: list[str], pm: np.ndarray, start_h: int = 7, end_h: int = 22, width: int = 2) -> dict | None:
+    """Лучшее окно для прогулки в ближайшие 24 ч (в светлое/активное время)."""
+    best = None
+    for i in range(min(24, len(pm)) - width + 1):
+        hh = int(times[i][11:13])
+        if not (start_h <= hh <= end_h - width):
+            continue
+        v = float(pm[i:i + width].mean())
+        if best is None or v < best["pm25"]:
+            best = {"from": times[i], "to": times[i + width - 1], "pm25": round(v, 1)}
+    return best
+
+
+def make_forecast(now: datetime | None = None) -> dict:
+    tz = ZoneInfo(TIMEZONE)
+    now = now or datetime.now(tz)
+    t0 = pd.Timestamp(now.replace(minute=0, second=0, microsecond=0, tzinfo=None))
+    model = load_model()
+
+    # 1. Погода для 8 районов + центр
+    points = [(d["lat"], d["lon"]) for d in DISTRICTS]
+    weather = weather_forecast(points, past_days=3, days=4)
+
+    # 2. Фон PM2.5 (CAMS)
+    try:
+        cams = pm25_recent(*CITY, past_days=3)["pm25"].interpolate(limit=3)
+        cams_hist = cams.loc[:t0].dropna()
+        cams_ok = len(cams_hist) >= 24
+    except Exception:
+        cams_ok = False
+
+    # 3. Живые датчики
+    try:
+        sensors = airgradient_almaty()
+    except Exception:
+        sensors = []
+    for s in sensors:
+        s["district"] = district_of(s["lat"], s["lon"])
+    in_city = [s["pm25"] for s in sensors if s["district"]]
+    city_median = statistics.median(in_city) if in_city else None
+
+    if not cams_ok:
+        # запасной вариант: состояние атмосферы берём по датчикам
+        level = city_median if city_median is not None else 25.0
+        cams_hist = pd.Series(level, index=pd.date_range(t0 - pd.Timedelta(hours=47), t0, freq="h"))
+    state = state_features(cams_hist, t0)
+    cams_now = state["pm25_now"]
+
+    horizons = np.arange(1, FORECAST_HOURS + 1)
+    target_times = pd.DatetimeIndex([t0 + pd.Timedelta(hours=int(h)) for h in horizons])
+    times = [t.strftime("%Y-%m-%dT%H:%M") for t in target_times]
+
+    districts_out = []
+    all_series = []
+    for d, w in zip(DISTRICTS, weather):
+        W = weather_features(w).reindex(target_times)
+        C = calendar_features(target_times)
+        X = pd.concat([W, C], axis=1)
+        for k, v in state.items():
+            X[k] = v
+        X["horizon"] = horizons
+        X = X[FEATURES]
+        base_pred = np.expm1(model.predict(X))
+
+        ratio, level_now, n_sens = district_ratio(sensors, d["id"], city_median, cams_now)
+        k = 1 + (ratio - 1) * ratio_weight(horizons)
+        pm = np.clip(base_pred * k, 0.5, 500)
+        all_series.append(pm)
+
+        base, factors = explain(model, X)
+        cur = w.reindex([t0]).iloc[0]
+        now_pm = level_now if level_now is not None else float(cams_now)
+
+        daily = []
+        for day, grp in pd.Series(pm, index=target_times).groupby(target_times.date):
+            if len(grp) < 6:
+                continue
+            daily.append({"date": str(day), "mean": _r(grp.mean()), "max": _r(grp.max()),
+                          "aqi_max": pm25_to_aqi(grp.max()), "category": category(grp.mean())})
+
+        districts_out.append({
+            "id": d["id"],
+            "name": {"ru": d["name_ru"], "kk": d["name_kk"], "en": d["name_en"]},
+            "now": {"pm25": _r(now_pm), "aqi": pm25_to_aqi(now_pm), "category": category(now_pm),
+                    "sensors": n_sens, "source": "sensors" if n_sens else ("city_sensors" if city_median else "model")},
+            "pm25": [_r(v) for v in pm],
+            "model_only": [_r(v) for v in base_pred],
+            "sensor_ratio": round(ratio, 2),
+            "weather_now": {
+                "temp": _r(cur.get("temperature_2m")), "rh": _r(cur.get("relative_humidity_2m"), 0),
+                "wind": _r(cur.get("wind_speed_10m")), "wind_dir": _r(cur.get("wind_direction_10m"), 0),
+                "blh": _r(cur.get("boundary_layer_height"), 0), "cloud": _r(cur.get("cloud_cover"), 0),
+            },
+            "weather_hourly": {
+                "temp": [_r(v) for v in W["temperature_2m"]],
+                "wind": [_r(v) for v in W["wind_speed_10m"]],
+                "blh": [_r(v, 0) for v in W["boundary_layer_height"]],
+            },
+            "daily": daily,
+            "peak": {"t": times[int(np.argmax(pm))], "pm25": _r(pm.max()), "aqi": pm25_to_aqi(pm.max())},
+            "best_walk": best_window(times, pm),
+            "explain": {"base_pm25": _r(base), "factors": factors},
+        })
+
+    city = np.mean(all_series, axis=0)
+    city_now = city_median if city_median is not None else float(cams_now)
+    return {
+        "generated_at": datetime.now(tz).isoformat(timespec="minutes"),
+        "issue_time": t0.strftime("%Y-%m-%dT%H:%M"),
+        "timezone": TIMEZONE,
+        "times": times,
+        "city": {
+            "now": {"pm25": _r(city_now), "aqi": pm25_to_aqi(city_now), "category": category(city_now)},
+            "pm25": [_r(v) for v in city],
+            "cams_now": _r(cams_now),
+            "cams_ok": cams_ok,
+            "sensors_total": len(sensors),
+            "sensors_in_city": len(in_city),
+        },
+        "districts": districts_out,
+        "sensors": [{k: s[k] for k in ("id", "name", "lat", "lon", "pm25", "district", "timestamp")} for s in sensors],
+        "sources": {
+            "weather": "Open-Meteo Forecast API",
+            "background": "Open-Meteo Air Quality API (CAMS)",
+            "sensors": "AirGradient public API (Almaty Air Initiative)",
+            "boundaries": "© OpenStreetMap contributors",
+        },
+    }
+
+
+def main() -> None:
+    fc = make_forecast()
+    out = WEB_DIR / "data" / "forecast.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(fc, ensure_ascii=False, separators=(",", ":")), "utf-8")
+    print(f"issue {fc['issue_time']}  sensors {fc['city']['sensors_in_city']}/{fc['city']['sensors_total']}  "
+          f"city now PM2.5={fc['city']['now']['pm25']}  CAMS={fc['city']['cams_now']}")
+    for d in fc["districts"]:
+        print(f"  {d['id']:10s} now={d['now']['pm25']:>6} (n={d['now']['sensors']:>2})  ratio={d['sensor_ratio']:<5} "
+              f"peak={d['peak']['pm25']} @ {d['peak']['t']}  top factor: {d['explain']['factors'][0]}")
+    print("saved", out, out.stat().st_size, "bytes")
+
+
+if __name__ == "__main__":
+    main()

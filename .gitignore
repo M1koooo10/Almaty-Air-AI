@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+catboost_info/
+.claude/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
