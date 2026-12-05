@@ -19,6 +19,7 @@ on:
 
 permissions:
   contents: write
+  actions: write     # бот заодно работает сторожем прогноза (scripts/forecast_watchdog.py)
 
 concurrency:
   group: telegram-bot
@@ -35,6 +36,14 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install cryptography==51.0.1   # боту нужны только шифрование и стандартная библиотека
+      - name: Forecast watchdog
+        # бот запускается чаще, чем cron прогноза срабатывает на деле: заодно проверяем свежесть прогноза
+        if: vars.FORECAST_WATCHDOG != 'false'
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          MAX_AGE_MIN: ${{ vars.FORECAST_MAX_AGE_MIN || '200' }}
+        run: python3 scripts/forecast_watchdog.py
       - name: Run bot
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}

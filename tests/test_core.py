@@ -506,3 +506,25 @@ def test_api_serves_snapshot_instead_of_503_when_sources_fail(monkeypatch, tmp_p
         r = client.get("/api/forecast", params={"refresh": "true"})
         assert r.status_code == 200 and r.json()["issue_time"] == "2026-12-05T10:00"
         assert "Open-Meteo timeout" in r.json()["service"]["last_error"]
+
+
+# ---------- сторож свежести прогноза (scripts/forecast_watchdog.py) ----------
+
+def _watchdog():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("forecast_watchdog", Path(__file__).resolve().parents[1] / "scripts" / "forecast_watchdog.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_watchdog_age_and_decision():
+    from datetime import datetime, timezone
+    w = _watchdog()
+    now = datetime(2026, 12, 5, 13, 0, tzinfo=timezone.utc)
+    assert w.forecast_age_min("2026-12-05T17:30+05:00", now) == pytest.approx(30)   # 12:30 UTC — учёт пояса
+    assert w.forecast_age_min(None, now) is None and w.forecast_age_min("мусор", now) is None
+    assert w.should_dispatch(30, 0, 200)[0] is False                    # свежий — не трогаем
+    assert w.should_dispatch(260, 0, 200)[0] is True                    # cron пропустил запуск — запускаем
+    assert w.should_dispatch(None, 0, 200)[0] is True                   # прогноза ещё нет
+    assert w.should_dispatch(600, 1, 200)[0] is False                   # уже считается — не дублируем

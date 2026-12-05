@@ -1,0 +1,38 @@
+# Сторож свежести прогноза (scripts/forecast_watchdog.py). Cron GitHub срабатывает с задержками и пропусками
+# (в декабре 2026 при «каждые 3 часа» — раз в 7–11 ч), поэтому сторож проверяет каждый час: если последний
+# прогноз в ветке data старше 3 ч 20 мин и прогноз сейчас не считается, запускает forecast.yml.
+# Задание без зависимостей и занимает секунды. Отключить: переменная репозитория FORECAST_WATCHDOG = false.
+name: Forecast watchdog
+
+on:
+  schedule:
+    - cron: "41 * * * *"   # не в начало часа: на :00 у GitHub самая большая очередь
+  workflow_dispatch:
+    inputs:
+      max_age_min:
+        description: "Запускать прогноз, если он старше N минут"
+        default: "200"
+
+permissions:
+  actions: write     # запуск forecast.yml через workflow_dispatch
+  contents: read
+
+concurrency:
+  group: forecast-watchdog
+  cancel-in-progress: true
+
+jobs:
+  check:
+    if: vars.FORECAST_WATCHDOG != 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts/forecast_watchdog.py
+          sparse-checkout-cone-mode: false
+      - name: Start forecast if stale
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          MAX_AGE_MIN: ${{ inputs.max_age_min || vars.FORECAST_MAX_AGE_MIN || '200' }}
+        run: python3 scripts/forecast_watchdog.py

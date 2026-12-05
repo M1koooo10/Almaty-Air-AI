@@ -16,7 +16,8 @@ permissions:
 
 concurrency:
   group: pages
-  cancel-in-progress: true
+  # не обрываем идущий прогноз (он может быть на середине пуша архива): новый запуск ждёт в очереди
+  cancel-in-progress: false
 
 jobs:
   build:
