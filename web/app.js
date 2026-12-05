@@ -14,7 +14,7 @@
   const cssVar = (name) => css.getPropertyValue(name).trim();
   const PAL = {
     ink: cssVar("--ink"), muted: cssVar("--chart-muted"), grid: cssVar("--line"),
-    accent: cssVar("--accent"), persist: cssVar("--chart-persist"),
+    accent: cssVar("--accent"), persist: cssVar("--chart-persist"), accentRgb: cssVar("--accent-rgb"), inkRgb: cssVar("--ink-rgb"),
   };
   const STALE_HOURS = 6;
 
@@ -380,7 +380,8 @@
       const wd = fmt(`${x.date}T12:00`, { weekday: "long" });
       const name = t.days[i] || wd.charAt(0).toUpperCase() + wd.slice(1);
       return `<div class="day" data-tilt style="border-left-color:${colorOf(x.max)};--i:${di}"><div class="dn">${name}</div>
-        <div class="dv">${t.day_val(round(x.mean), round(x.max))}</div></div>`;
+        <div class="dv">${t.day_val(round(x.mean), round(x.max))}</div>${x.p_usg_max != null
+          ? `<div class="dr${x.p_usg_max >= 0.5 ? " hi" : ""}">${t.day_risk(Math.round(x.p_usg_max * 100))}</div>` : ""}</div>`;
     }).join("");
 
     $("d-tips").innerHTML = tips(d);
@@ -444,12 +445,20 @@
     const labels = [0, ...state.fc.times.map((_, i) => i + 1)];
     const data = [d.now.pm25, ...d.pm25];
     const showModel = Math.abs(d.sensor_ratio - 1) > 0.05;
-    const max = Math.max(...data, ...(showModel ? d.model_only : [])) * 1.15;
+    // Интервал 80% (если в прогнозе есть): полоса между нижней и верхней границей. «Сейчас» — без разброса.
+    const hasBand = Array.isArray(d.pm25_lo) && Array.isArray(d.pm25_hi);
+    const band = hasBand ? [
+      { label: "lo", bandRole: "lo", data: [d.now.pm25, ...d.pm25_lo], borderWidth: 0, pointRadius: 0, tension: 0.3, fill: false },
+      { label: t.chart_band, bandRole: "hi", data: [d.now.pm25, ...d.pm25_hi], borderWidth: 0, pointRadius: 0, tension: 0.3,
+        fill: "-1", backgroundColor: `rgba(${PAL.inkRgb}, .13)`, borderColor: `rgba(${PAL.inkRgb}, .13)` },
+    ] : [];
+    const max = Math.max(...data, ...(showModel ? d.model_only : []), ...(hasBand ? d.pm25_hi : [])) * 1.1;
     charts.district = new Chart($("d-chart"), {
       type: "line",
       data: {
         labels,
         datasets: [
+          ...band,
           { label: t.chart_pm, data, borderColor: PAL.ink, borderWidth: 2.2, pointRadius: 0, tension: 0.3,
             segment: { borderColor: (c) => colorOf((c.p0.parsed.y + c.p1.parsed.y) / 2) } },
           ...(showModel ? [{ label: t.chart_model, data: [null, ...d.model_only], borderColor: PAL.muted,
@@ -468,11 +477,17 @@
             title: { display: !small(), text: t.unit, font: { size: 11 } } },
         },
         plugins: {
-          legend: { display: showModel, position: "bottom", labels: { boxWidth: 18, boxHeight: 2, font: { size: 12 } } },
-          tooltip: { callbacks: {
-            title: (items) => (items[0].parsed.x === 0 ? t.now : fmtFull(timeAt(items[0].parsed.x))),
-            label: (it) => `${it.dataset.label}: ${round(it.parsed.y)} (${t.cat[catOf(it.parsed.y)]})`,
-          } },
+          legend: { display: showModel || hasBand, position: "bottom",
+            labels: { boxWidth: 18, boxHeight: 8, font: { size: 12 }, filter: (item, cd) => cd.datasets[item.datasetIndex].bandRole !== "lo" } },
+          tooltip: {
+            filter: (it) => it.dataset.bandRole !== "lo" && !(it.dataset.bandRole === "hi" && it.parsed.x === 0),
+            callbacks: {
+              title: (items) => (items[0].parsed.x === 0 ? t.now : fmtFull(timeAt(items[0].parsed.x))),
+              label: (it) => (it.dataset.bandRole === "hi"
+                ? `${t.chart_band}: ${round(d.pm25_lo[it.parsed.x - 1])}–${round(d.pm25_hi[it.parsed.x - 1])}`
+                : `${it.dataset.label}: ${round(it.parsed.y)} (${t.cat[catOf(it.parsed.y)]})`),
+            },
+          },
           nowLine: { hour: state.hour },
         },
         onClick: (e, _el, chart) => {
@@ -501,6 +516,12 @@
     const fw = m.test_forecast_weather;
     const honest = fw ? [fw.overall.hybrid.mae, fw.winter.hybrid.mae] : [m.test_overall.hybrid.mae, m.test_winter.hybrid.mae];
     $("eth-1").textContent = t.eth_1(num(honest[0], 2), num(honest[1], 2));
+    const iv = m.intervals && m.intervals.test;
+    if (iv) {
+      $("m-int").textContent = t.m_int(Math.round(iv.coverage * 100), Math.round((iv.coverage_winter ?? iv.coverage) * 100),
+        num(iv.width_median, 0), num(iv.width_median_winter ?? iv.width_median, 0), num(iv.brier_skill, 2));
+      $("m-int").hidden = false;
+    }
     if (fw) {
       const h72 = fw.by_horizon.find((r) => r.h === 72);
       $("m-fw").textContent = t.m_fw(num(fw.overall.hybrid_ideal_weather.mae, 2), num(fw.overall.hybrid.mae, 2),

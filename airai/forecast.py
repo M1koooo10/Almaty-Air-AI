@@ -32,7 +32,7 @@ import numpy as np
 import pandas as pd
 from catboost import CatBoostRegressor, Pool
 
-from . import blend, modeling
+from . import blend, intervals, modeling
 from .aqi import category, pm25_to_aqi
 from .config import DISTRICTS, FORECAST_HOURS, MODELS_DIR, TIMEZONE, WEB_DIR
 from .data_sources import airgradient_almaty, pm25_recent, weather_forecast
@@ -65,6 +65,17 @@ def load_model() -> CatBoostRegressor:
     m = CatBoostRegressor()
     m.load_model(str(MODELS_DIR / "catboost_pm25.cbm"))
     return m
+
+
+@lru_cache(maxsize=1)
+def load_interval_model() -> tuple[CatBoostRegressor, dict] | None:
+    """Квантильная модель и калибровка интервала (airai/intervals.py); None — если ещё не обучена."""
+    calib = intervals.load_calibration()
+    if calib is None or not intervals.MODEL_FILE.exists():
+        return None
+    m = CatBoostRegressor()
+    m.load_model(str(intervals.MODEL_FILE))
+    return m, calib
 
 
 def _r(x, n=1):
@@ -123,6 +134,7 @@ def make_forecast(now: datetime | None = None) -> dict:
     now = now or datetime.now(tz)
     t0 = pd.Timestamp(now.replace(minute=0, second=0, microsecond=0, tzinfo=None))
     model = load_model()
+    qm = load_interval_model()
     weights = blend.load()
 
     # 1. Погода для 8 районов + центр
@@ -177,6 +189,17 @@ def make_forecast(now: datetime | None = None) -> dict:
         pm = np.clip(base_pred * k, 0.5, 500)
         all_series.append(pm)
 
+        # Неопределённость: интервал 80% и вероятность смога. Поправка датчиков k масштабирует распределение
+        # так же, как точечный прогноз: границы × k, а P(k·Y > порог) = P(Y > порог / k).
+        unc = {}
+        if qm is not None:
+            Q = intervals.sorted_quantiles(qm[0], X)
+            lo, hi = intervals.interval(Q, horizons, qm[1]["shift_log"])
+            lo, hi = np.minimum(lo * k, pm), np.maximum(hi * k, pm)
+            p_usg = intervals.p_exceed(Q, intervals.USG_THRESHOLD / k)
+            unc = {"pm25_lo": [_r(v) for v in lo], "pm25_hi": [_r(v) for v in hi],
+                   "p_usg": [round(float(v), 2) for v in p_usg]}
+
         base, factors = explain(model, X)
         cur = w.reindex([t0]).iloc[0]
         now_pm = level_now if level_now is not None else float(cams_now)
@@ -185,8 +208,13 @@ def make_forecast(now: datetime | None = None) -> dict:
         for day, grp in pd.Series(pm, index=target_times).groupby(target_times.date):
             if len(grp) < 6:
                 continue
-            daily.append({"date": str(day), "mean": _r(grp.mean()), "max": _r(grp.max()),
-                          "aqi_max": pm25_to_aqi(grp.max()), "category": category(grp.mean())})
+            row = {"date": str(day), "mean": _r(grp.mean()), "max": _r(grp.max()),
+                   "aqi_max": pm25_to_aqi(grp.max()), "category": category(grp.mean())}
+            if unc:
+                # самый рискованный час дня: вероятность, что PM2.5 превысит порог «вредно для чувствительных»
+                idx = np.isin(target_times.date, [day])
+                row["p_usg_max"] = round(float(np.max(np.asarray(unc["p_usg"])[idx])), 2)
+            daily.append(row)
 
         districts_out.append({
             "id": d["id"],
@@ -195,6 +223,7 @@ def make_forecast(now: datetime | None = None) -> dict:
                     "sensors": n_sens, "source": "sensors" if n_sens else ("city_sensors" if city_median else "model")},
             "pm25": [_r(v) for v in pm],
             "model_only": [_r(v) for v in base_pred],
+            **unc,
             "sensor_ratio": round(ratio, 2),
             "weather_now": {
                 "temp": _r(cur.get("temperature_2m")), "rh": _r(cur.get("relative_humidity_2m"), 0),
@@ -233,6 +262,8 @@ def make_forecast(now: datetime | None = None) -> dict:
             "sensor_decay": {"floor": DECAY_FLOOR, "tau_h": DECAY_TAU_H, "ratio_clip": list(RATIO_CLIP),
                              "min_sensors": MIN_SENSORS},
             "sensor_correction": CORRECTION_NAME,
+            "intervals": ({"coverage": intervals.COVERAGE, "usg_threshold": intervals.USG_THRESHOLD,
+                           "method": "MultiQuantile + CQR"} if qm is not None else None),
         },
         "districts": districts_out,
         # pm10, rh, temp сайту не нужны, но сохраняются в архиве (scripts/archive_forecast.py):

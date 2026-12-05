@@ -1,7 +1,7 @@
 {
  "model": "CatBoostRegressor",
  "version": "2026.12.05",
- "trained_at": "2026-12-05T15:56:26",
+ "trained_at": "2026-12-05T16:18:42",
  "data_period": [
   "2022-08-01",
   "2026-11-27"
@@ -600,12 +600,86 @@
     "passed": true,
     "window": "2025-09-01 → 2026-11-27",
     "new": 5.59,
-    "previous": 5.62,
+    "previous": 5.59,
     "previous_version": "2026.12.05",
     "max_degradation": 0.03
    }
   ],
   "forced": false
+ },
+ "intervals": {
+  "method": "CatBoost MultiQuantile + конформная калибровка (CQR) по группам горизонтов",
+  "levels": [
+   0.05,
+   0.1,
+   0.25,
+   0.5,
+   0.75,
+   0.9,
+   0.95
+  ],
+  "iterations": 565,
+  "shift_log": {
+   "1-6": 0.132,
+   "7-24": 0.147,
+   "25-48": 0.157,
+   "49-72": 0.175
+  },
+  "test": {
+   "coverage_target": 0.8,
+   "coverage": 0.841,
+   "coverage_by_horizon": {
+    "1-6": 0.843,
+    "7-24": 0.836,
+    "25-48": 0.838,
+    "49-72": 0.85
+   },
+   "width_median": 18.7,
+   "usg_threshold": 35.5,
+   "brier": 0.0678,
+   "brier_climatology": 0.1282,
+   "brier_skill": 0.471,
+   "reliability": [
+    {
+     "bin": "0.0–0.1",
+     "n": 52340,
+     "predicted": 0.03,
+     "observed": 0.029
+    },
+    {
+     "bin": "0.1–0.3",
+     "n": 7916,
+     "predicted": 0.187,
+     "observed": 0.193
+    },
+    {
+     "bin": "0.3–0.5",
+     "n": 4268,
+     "predicted": 0.394,
+     "observed": 0.414
+    },
+    {
+     "bin": "0.5–0.7",
+     "n": 3443,
+     "predicted": 0.593,
+     "observed": 0.649
+    },
+    {
+     "bin": "0.7–0.9",
+     "n": 2989,
+     "predicted": 0.798,
+     "observed": 0.843
+    },
+    {
+     "bin": "0.9–1.0",
+     "n": 1349,
+     "predicted": 0.948,
+     "observed": 0.976
+    }
+   ],
+   "coverage_winter": 0.869,
+   "width_median_winter": 29.9
+  }
  },
  "importance": [
   {
@@ -2475,5 +2549,5 @@
    25.7
   ]
  },
- "train_seconds": 78.0
+ "train_seconds": 254.4
 }

@@ -22,7 +22,7 @@ import numpy as np
 import pandas as pd
 from catboost import CatBoostRegressor, Pool
 
-from . import blend, modeling
+from . import blend, intervals, modeling
 from .aqi import category
 from .config import FORECAST_LEAD_DAYS, MODELS_DIR, RAW_DIR, TEST_START as _TEST_START, VAL_START as _VAL_START, WEB_DIR
 from .features import FEATURE_LABELS, FEATURES, WEATHER_FEATURES, calendar_features, weather_features
@@ -322,6 +322,29 @@ def main(argv: list[str] | None = None) -> None:
     final.save_model(str(MODELS_DIR / "catboost_pm25.cbm"))
     blend.save(weights)
 
+    # --- Неопределённость: квантильная модель + конформная калибровка интервала 80% (airai/intervals.py) ---
+    # Валидация делится по времени: первая половина — ранняя остановка, вторая (через зазор) — калибровка.
+    cut = val["t_issue"].quantile(0.5)
+    v_es, v_cal = val[val["t_issue"] < cut], val[val["t_issue"] >= cut + GAP]
+
+    def qpool(d):
+        return Pool(d[FEATURES], np.log1p(d["y"]))
+
+    qparams = {**PARAMS, "loss_function": intervals.LOSS}
+    qmodel = CatBoostRegressor(**qparams, od_type="Iter", od_wait=300, use_best_model=True)
+    qmodel.fit(qpool(train), eval_set=qpool(v_es))
+    q_iter = int(qmodel.get_best_iteration()) + 1
+    shift = intervals.fit_shift(intervals.sorted_quantiles(qmodel, v_cal[FEATURES]), v_cal["y"], v_cal["horizon"])
+    base_rate = float(np.mean(train["y"] >= intervals.USG_THRESHOLD))
+    interval_report = intervals.evaluate(
+        intervals.sorted_quantiles(qmodel, test[FEATURES]), y, test["horizon"].to_numpy(), shift,
+        point=hybrid, base_rate=base_rate, winter=winter)
+    print("intervals (test):", {k: interval_report[k] for k in ("coverage", "width_median", "brier_skill")})
+    qfinal = CatBoostRegressor(**{**qparams, "iterations": q_iter, "verbose": 500})
+    qfinal.fit(qpool(data))
+    qfinal.save_model(str(intervals.MODEL_FILE))
+    intervals.save_calibration(shift, {"iterations": q_iter, "calibrated_on": "validation, 2nd half"})
+
     imp = final.get_feature_importance(type="PredictionValuesChange")
     importance = sorted(
         ({"feature": f, "importance": round(float(v), 2), "label": FEATURE_LABELS[f]} for f, v in zip(FEATURES, imp)),
@@ -358,6 +381,10 @@ def main(argv: list[str] | None = None) -> None:
         "test_by_horizon": by_h,
         "test_forecast_weather": fw_eval,
         "quality_gate": gate,
+        "intervals": {"method": "CatBoost MultiQuantile + конформная калибровка (CQR) по группам горизонтов",
+                      "levels": intervals.LEVELS, "iterations": q_iter,
+                      "shift_log": {f"{a}-{b}": round(shift[i], 3) for i, (a, b) in enumerate(intervals.GROUPS)},
+                      "test": interval_report},
         "importance": importance,
         "example_winter_24h": example,
         "monthly_pm25": {"t": monthly.index.strftime("%Y-%m").tolist(), "pm25": monthly.tolist()},

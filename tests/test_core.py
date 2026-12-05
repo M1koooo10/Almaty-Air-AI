@@ -227,3 +227,51 @@ def test_archive_corrects_legacy_raw_records(tmp_path):
     for s in rec["sensors"]:
         s["rh"] = 70
     assert archive.observations(rec)["almaly"]["pm25"] == pytest.approx(epa_pm25(40.0, 70))
+
+
+# ---------- неопределённость прогноза (airai/intervals.py) ----------
+
+def _quantiles_of_lognormal(mu, sigma):
+    """Точные квантили log1p(y) для y = expm1(N(mu, sigma)) на уровнях intervals.LEVELS."""
+    from statistics import NormalDist
+    from airai.intervals import LEVELS
+    z = np.array([NormalDist().inv_cdf(a) for a in LEVELS])
+    return mu[:, None] + sigma * z[None, :]
+
+
+def test_conformal_shift_restores_target_coverage():
+    from airai import intervals
+    rng = np.random.default_rng(3)
+    n = 4000
+    mu, h = rng.uniform(1, 4, n), rng.integers(1, 73, n)
+    y = np.expm1(rng.normal(mu, 0.6))
+    Q = _quantiles_of_lognormal(mu, 0.3)  # модель слишком уверена: интервал вдвое уже
+    lo, hi = intervals.interval(Q, h, {g: 0.0 for g in range(4)})
+    assert np.mean((y >= lo) & (y <= hi)) < 0.6
+    shift = intervals.fit_shift(Q, y, h)
+    y2 = np.expm1(rng.normal(mu, 0.6))  # новые данные из того же распределения
+    lo, hi = intervals.interval(Q, h, shift)
+    assert abs(np.mean((y2 >= lo) & (y2 <= hi)) - 0.8) < 0.03
+
+
+def test_p_exceed_matches_distribution_and_threshold_scaling():
+    from airai import intervals
+    mu = np.array([np.log1p(10.0), np.log1p(35.5), np.log1p(120.0)])
+    Q = _quantiles_of_lognormal(mu, 0.5)
+    p = intervals.p_exceed(Q)
+    assert p[0] < 0.05 and abs(p[1] - 0.5) < 1e-9 and p[2] > 0.95  # медиана на пороге → 50%
+    # поправка датчиков ×2 эквивалентна порогу вдвое ниже: вероятность растёт
+    assert intervals.p_exceed(Q[:1], intervals.USG_THRESHOLD / 2)[0] > p[0]
+
+
+def test_interval_evaluation_reports_coverage_and_skill():
+    from airai import intervals
+    rng = np.random.default_rng(4)
+    n = 3000
+    mu, h = rng.uniform(1.5, 4.5, n), rng.integers(1, 73, n)
+    y = np.expm1(rng.normal(mu, 0.5))
+    Q = _quantiles_of_lognormal(mu, 0.5)  # идеально откалиброванная модель
+    rep = intervals.evaluate(Q, y, h, {g: 0.0 for g in range(4)}, point=np.expm1(mu),
+                             base_rate=float(np.mean(y >= intervals.USG_THRESHOLD)))
+    assert abs(rep["coverage"] - 0.8) < 0.03 and rep["brier_skill"] > 0.3
+    assert all(abs(r["predicted"] - r["observed"]) < 0.1 for r in rep["reliability"] if r["n"] > 200)
