@@ -31,8 +31,8 @@ HORIZONS = [1, 2, 3, 4, 6, 8, 10, 12, 15, 18, 21, 24, 30, 36, 42, 48, 54, 60, 66
 ISSUE_EVERY_H = 3
 VAL_START = pd.Timestamp(_VAL_START)
 TEST_START = pd.Timestamp(_TEST_START)
-# Интервалы — через Timedelta(n, unit="h"): форма Timedelta(hours=n) с NumPy 2.5 и pandas 2.2 даёт
-# DeprecationWarning, который в будущих версиях NumPy станет ошибкой.
+# Интервалы — через Timedelta(n, unit="h"): форма Timedelta(hours=n) с NumPy 2.5 и pandas 2.2 давала
+# DeprecationWarning (в будущих версиях NumPy — ошибка). Сейчас pandas 3, форма оставлена как надёжная.
 GAP = pd.Timedelta(72, unit="h")  # зазор между выборками, чтобы цели не пересекались
 
 PARAMS = dict(

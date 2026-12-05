@@ -1,10 +1,10 @@
 # Точные версии, с которыми модель обучена и проверена (Python 3.12).
 catboost==1.2.10
-pandas==2.2.3
+pandas==3.1.2
 numpy==2.5.5
 fastapi==0.165.0
 uvicorn[standard]==0.55.0
 tzdata==2026.6
 pytest==9.2.0
 cryptography==51.0.1
-httpx==0.29.0  # для тестов API (FastAPI TestClient)
+httpx2==2.18.0  # для тестов API (Starlette TestClient; httpx там устарел)

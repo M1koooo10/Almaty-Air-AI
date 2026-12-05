@@ -95,11 +95,11 @@ def weather_features(w: pd.DataFrame) -> pd.DataFrame:
 
 
 def calendar_features(idx: pd.DatetimeIndex) -> pd.DataFrame:
-    doy = idx.dayofyear.to_numpy()
+    doy = idx.day_of_year.to_numpy()  # day_of_year/day_of_week: dayofyear устарел в pandas 3
     return pd.DataFrame({
         "hour": idx.hour,
-        "dow": idx.dayofweek,
-        "is_weekend": (idx.dayofweek >= 5).astype(int),
+        "dow": idx.day_of_week,
+        "is_weekend": (idx.day_of_week >= 5).astype(int),
         "doy_sin": np.sin(2 * np.pi * doy / 365.25),
         "doy_cos": np.cos(2 * np.pi * doy / 365.25),
         "heating_season": heating_season(idx),
