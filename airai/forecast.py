@@ -34,9 +34,9 @@ from catboost import CatBoostRegressor, Pool
 
 from . import blend, intervals, modeling
 from .advice import best_window
-from .aqi import category, pm25_to_aqi
+from .aqi import aqi, category, pm25_to_aqi
 from .config import DISTRICTS, FORECAST_HOURS, MODELS_DIR, TIMEZONE, WEB_DIR
-from .data_sources import airgradient_almaty, pm25_recent, weather_forecast
+from .data_sources import airgradient_almaty, other_pollutants_forecast, pm25_recent, weather_forecast
 from .features import FEATURES, STATE_HISTORY_H, calendar_features, state_features, weather_features
 from .geo import district_of
 from .sensors import CORRECTION_NAME, correct_sensors
@@ -134,6 +134,31 @@ def assemble_features(w: pd.DataFrame, pm_hist: pd.Series, t0: pd.Timestamp, hor
         X[k] = v
     X["horizon"] = np.asarray(horizons)
     return X[FEATURES]
+
+
+def other_pollutants(t0: pd.Timestamp, target_times: pd.DatetimeIndex) -> dict | None:
+    """PM10 и NO₂ для всего города — прогноз CAMS как есть (своей модели и поправки по датчикам нет:
+    датчиков NO₂ в городе нет, PM10 у AirGradient не калибруется). None — если CAMS недоступен."""
+    try:
+        df = other_pollutants_forecast(*CITY)
+    except Exception:  # noqa: BLE001 — дополнительный блок; основной прогноз PM2.5 от него не зависит
+        return None
+    out = {"source": "CAMS (Open-Meteo Air Quality)", "scope": "city"}
+    for key in ("pm10", "no2"):
+        s = df[key].astype(float)
+        now = s.get(t0)
+        now = None if now is None or pd.isna(now) else float(now)
+        series = s.reindex(target_times)
+        daily = []
+        for day, grp in series.groupby(target_times.date):
+            grp = grp.dropna()
+            if len(grp) < 6:
+                continue
+            mx = float(grp.max())
+            daily.append({"date": str(day), "max": _r(mx), "aqi_max": aqi(mx, key), "category": category(mx, key)})
+        out[key] = {"now": _r(now), "aqi": aqi(now, key), "category": category(now, key),
+                    "series": [_r(v) for v in series], "daily": daily}
+    return out
 
 
 def make_forecast(now: datetime | None = None) -> dict:
@@ -254,6 +279,7 @@ def make_forecast(now: datetime | None = None) -> dict:
             "pm25": [_r(v) for v in city],
             "cams_now": _r(cams_now),
             "cams_ok": cams_ok,
+            "pollutants": other_pollutants(t0, target_times),  # PM10 и NO₂ — прогноз CAMS для всего города
             "sensors_total": len(sensors),
             "sensors_listed": sensors_listed,
             "sensors_in_city": len(in_city),

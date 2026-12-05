@@ -203,6 +203,23 @@ h2 { font: 700 clamp(26px, 3.2vw, 38px)/1.15 var(--display); letter-spacing: -.0
 .scale .s-pm { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .scale .s-aqi { color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 82px; text-align: right; }
 
+/* другие загрязнители (PM10, NO₂) — весь город */
+.others { margin-top: 26px; }
+.others[hidden] { display: none; }
+.others h3 { font: 600 16px/1.3 var(--text); margin: 0 0 4px; }
+.others > p { margin: 0 0 10px; }
+.oth-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 10px; }
+.oth-card { background: var(--sky); border-radius: 10px; padding: 10px 12px; }
+.oth-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; font-size: 14px; }
+.oth-head .chip { font-size: 12px; padding: 3px 9px; max-width: 100%; }
+.oth-val { margin: 6px 0 4px; font-size: 14px; color: var(--ink-2); }
+.oth-val b { font: 700 24px/1 var(--display); color: var(--ink); margin-right: 3px; }
+.oth-days { list-style: none; margin: 0; padding: 0; font-size: 12.5px; color: var(--ink-2); display: grid; gap: 2px; }
+.oth-days li { display: flex; gap: 6px; }
+.oth-days li span:first-child { min-width: 70px; }
+.chart-box.short { height: 170px; }
+@media (max-width: 430px) { .oth-grid { grid-template-columns: minmax(0, 1fr); } }
+
 /* ---------- панель района ---------- */
 .panel {
   position: sticky; top: 76px;

@@ -760,3 +760,45 @@ def test_manifest_icons_exist_with_declared_sizes():
     assert {"any", "maskable"} <= purposes
     sizes = {i["sizes"] for i in man["icons"]}
     assert {"192x192", "512x512"} <= sizes                          # минимум для установки в Chrome
+
+
+# ---------- AQI для PM10 и NO₂ (4.4) ----------
+
+@pytest.mark.parametrize("ug,expected_aqi,cat", [
+    (54, 50, "good"), (54.9, 50, "good"), (55, 51, "moderate"), (154, 100, "moderate"),
+    (155, 101, "usg"), (254, 150, "usg"), (300, 173, "unhealthy"), (500, 384, "hazardous"),  # по формуле EPA
+])
+def test_pm10_aqi_breakpoints(ug, expected_aqi, cat):
+    from airai.aqi import aqi, category
+    assert aqi(ug, "pm10") == expected_aqi and category(ug, "pm10") == cat
+
+
+def test_no2_aqi_uses_ppb():
+    from airai.aqi import NO2_UG_PER_PPB, aqi, category, upper_limits_ug
+    assert NO2_UG_PER_PPB == pytest.approx(1.8816, abs=1e-3)
+    assert category(53 * NO2_UG_PER_PPB, "no2") == "good" and aqi(53 * NO2_UG_PER_PPB, "no2") == 50
+    assert category(54 * NO2_UG_PER_PPB + 0.01, "no2") == "moderate"
+    assert category(101 * NO2_UG_PER_PPB + 0.01, "no2") == "usg"   # 101 ppb ≈ 190 мкг/м³
+    assert category(35.0, "no2") == "good"                          # типичный фон Алматы ~35 мкг/м³ = 18 ppb
+    lim = upper_limits_ug("no2")
+    assert lim[0] == pytest.approx(99.7, abs=0.1) and lim[1] == pytest.approx(188.2, abs=0.1)
+    assert upper_limits_ug("pm10")[:2] == [54, 154]
+
+
+def test_other_pollutants_block(monkeypatch):
+    import airai.forecast as f
+    idx = pd.date_range("2026-12-05T00:00", periods=96, freq="h")
+    df = pd.DataFrame({"pm10": np.linspace(20, 200, 96), "no2": np.full(96, 40.0)}, index=idx)
+    monkeypatch.setattr(f, "other_pollutants_forecast", lambda lat, lon: df)
+    t0 = idx[10]
+    targets = pd.DatetimeIndex([t0 + pd.Timedelta(h, unit="h") for h in range(1, 73)])
+    out = f.other_pollutants(t0, targets)
+    assert out["scope"] == "city" and len(out["pm10"]["series"]) == 72
+    assert out["no2"]["category"] == "good" and out["no2"]["aqi"] == 20         # 40 мкг/м³ ≈ 21 ppb
+    assert out["pm10"]["daily"][-1]["category"] in ("moderate", "usg")
+    assert all(d["max"] >= d2["max"] for d, d2 in zip(out["pm10"]["daily"][1:], out["pm10"]["daily"][:-1], strict=True))
+
+    def boom(lat, lon):
+        raise OSError("CAMS недоступен")
+    monkeypatch.setattr(f, "other_pollutants_forecast", boom)
+    assert f.other_pollutants(t0, targets) is None                                # основной прогноз не ломается

@@ -275,6 +275,80 @@
     styleDistricts();
     renderRanking();
     renderPanel(false);
+    renderOthers(false);
+  }
+
+  // ---------- PM10 и NO₂: прогноз CAMS для всего города ----------
+  // Шкалы US EPA: PM10 — мкг/м³ (24-часовая, как ориентир для часовых значений), NO₂ — ppb (часовая).
+  const OTHER = {
+    pm10: { limits: [54, 154, 254, 354, 424, Infinity], toScale: (v) => Math.floor(v) },
+    no2: { limits: [53, 100, 360, 649, 1249, Infinity], toScale: (v) => Math.floor(v / 1.8816) },  // мкг/м³ → ppb
+  };
+  const otherCat = (pol, v) => CATS[OTHER[pol].limits.findIndex((l) => OTHER[pol].toScale(Math.max(0, v)) <= l)];
+  const otherAt = (p, h) => (h === 0 ? p.now : p.series[h - 1]);
+
+  function renderOthers(rebuildChart) {
+    const box = $("others");
+    const P = state.fc && state.fc.city && state.fc.city.pollutants;
+    box.hidden = !P;
+    if (!P) return;
+    const t = T();
+    $("oth-grid").innerHTML = ["pm10", "no2"].map((k) => {
+      const v = otherAt(P[k], state.hour);
+      const cat = v == null ? null : otherCat(k, v);
+      const days = P[k].daily.slice(0, 3).map((d) => {
+        const i = dayIdx(d.date);
+        const wd = fmt(`${d.date}T12:00`, { weekday: "short" });
+        return `<li><span>${t.days[i] || wd}</span><span style="color:${COLOR[d.category]}">●</span> ${t.oth_max(round(d.max))}</li>`;
+      }).join("");
+      return `<div class="oth-card"><div class="oth-head"><b>${t[`oth_${k}`]}</b>
+          ${cat ? `<span class="chip${DARK_TEXT.has(cat) ? " dark" : ""}" style="background:${COLOR[cat]}">${t.cat[cat]}</span>` : ""}</div>
+        <div class="oth-val"><b>${round(v)}</b> ${t.unit}</div><ul class="oth-days">${days}</ul></div>`;
+    }).join("");
+    if (!hasCharts()) return;
+    if (!rebuildChart && charts.others) {
+      charts.others.options.plugins.nowLine.hour = state.hour;
+      charts.others.update("none");
+      return;
+    }
+    if (charts.others) charts.others.destroy();
+    const labels = [0, ...state.fc.times.map((_, i) => i + 1)];
+    charts.others = new Chart($("oth-chart"), {
+      type: "line",
+      data: {
+        labels,
+        datasets: [
+          { label: t.oth_pm10, data: [P.pm10.now, ...P.pm10.series], borderColor: PAL.persist, borderWidth: 2, pointRadius: 0, tension: 0.3 },
+          { label: t.oth_no2, data: [P.no2.now, ...P.no2.series], borderColor: PAL.ink, borderWidth: 1.6, borderDash: [5, 4], pointRadius: 0, tension: 0.3 },
+        ],
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false, animation: animated() ? { duration: 700, easing: "easeOutQuart" } : false,
+        interaction: { mode: "index", intersect: false },
+        scales: {
+          x: { type: "linear", min: 0, max: 72, grid: { display: false },
+            ticks: { stepSize: small() ? 24 : 12, maxRotation: 0, font: { size: 11 },
+              callback: (v) => (v === 0 ? t.now : fmt(timeAt(v), { weekday: "short", hour: "2-digit" })) } },
+          y: { min: 0, grid: { color: PAL.grid }, ticks: { font: { size: 11 } }, title: { display: !small(), text: t.unit, font: { size: 11 } } },
+        },
+        plugins: {
+          legend: { position: "bottom", labels: { boxWidth: 18, boxHeight: 2, font: { size: 12 } } },
+          tooltip: { callbacks: {
+            title: (items) => (items[0].parsed.x === 0 ? t.now : fmtFull(timeAt(items[0].parsed.x))),
+            label: (it) => {
+              const k = it.datasetIndex === 0 ? "pm10" : "no2";
+              return `${it.dataset.label}: ${round(it.parsed.y)} ${t.unit} (${t.cat[otherCat(k, it.parsed.y)]})`;
+            },
+          } },
+          nowLine: { hour: state.hour },
+        },
+        onClick: (e, _el, chart) => {
+          const x = Math.round(chart.scales.x.getValueForPixel(e.x));
+          if (x >= 0 && x <= 72) setHour(x);
+        },
+      },
+      plugins: [nowLinePlugin],
+    });
   }
 
   function togglePlay() {
@@ -730,6 +804,7 @@
     renderSensors();
     renderRanking();
     renderPanel(true);
+    renderOthers(true);
     renderApiExample();
   }
 

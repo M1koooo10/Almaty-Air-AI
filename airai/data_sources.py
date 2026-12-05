@@ -158,6 +158,16 @@ def weather_forecast(points: list[tuple[float, float]], past_days: int = 3, days
     return out
 
 
+def other_pollutants_forecast(lat: float, lon: float, days: int = 4) -> pd.DataFrame:
+    """Прогноз CAMS для PM10 и NO₂, мкг/м³. Сетка CAMS над Алматы грубая — районы не различаются,
+    поэтому это прогноз для всего города (проверено: все 8 точек районов дают одинаковые значения)."""
+    p = _get_json(AIR_URL, {
+        "latitude": lat, "longitude": lon, "hourly": "pm10,nitrogen_dioxide", "timezone": TIMEZONE,
+        "past_days": 1, "forecast_days": days,
+    })
+    return _hourly_frame(p).rename(columns={"nitrogen_dioxide": "no2"})
+
+
 def pm25_recent(lat: float, lon: float, past_days: int = 3) -> pd.DataFrame:
     """Последние дни PM2.5 (CAMS) — нужны модели как «текущее состояние»."""
     p = _get_json(AIR_URL, {
