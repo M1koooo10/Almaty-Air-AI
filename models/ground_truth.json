@@ -1,0 +1,216 @@
+{
+ "generated_at": "2026-12-05T22:56",
+ "station": {
+  "id": 8876,
+  "name": "Almaty (AirNow, US Department of State)",
+  "lat": 43.252855,
+  "lon": 76.93118,
+  "source": "OpenAQ archive (AirNow)"
+ },
+ "target_vs_reality": {
+  "hours": 25105,
+  "period": [
+   "2022-09-23",
+   "2025-11-14"
+  ],
+  "mean": {
+   "ref": 26.6,
+   "cams": 22.0
+  },
+  "mae": 16.08,
+  "corr_log": 0.519,
+  "by_month": [
+   {
+    "m": 1,
+    "ref": 63.8,
+    "cams": 38.8
+   },
+   {
+    "m": 2,
+    "ref": 64.0,
+    "cams": 31.1
+   },
+   {
+    "m": 3,
+    "ref": 26.5,
+    "cams": 26.3
+   },
+   {
+    "m": 4,
+    "ref": 15.6,
+    "cams": 21.5
+   },
+   {
+    "m": 5,
+    "ref": 11.6,
+    "cams": 16.9
+   },
+   {
+    "m": 6,
+    "ref": 12.2,
+    "cams": 16.0
+   },
+   {
+    "m": 7,
+    "ref": 10.7,
+    "cams": 14.2
+   },
+   {
+    "m": 8,
+    "ref": 10.1,
+    "cams": 13.0
+   },
+   {
+    "m": 9,
+    "ref": 13.6,
+    "cams": 15.1
+   },
+   {
+    "m": 10,
+    "ref": 20.8,
+    "cams": 19.1
+   },
+   {
+    "m": 11,
+    "ref": 31.6,
+    "cams": 26.3
+   },
+   {
+    "m": 12,
+    "ref": 56.2,
+    "cams": 32.3
+   }
+  ],
+  "smog_hours": {
+   "n": 4811,
+   "share": 0.192,
+   "ref": 81.1,
+   "cams": 35.1,
+   "cams_also_usg": 0.425
+  }
+ },
+ "decay": {
+  "current": {
+   "floor": 0.3,
+   "tau_h": 6.0
+  },
+  "expert": {
+   "floor": 0.35,
+   "tau_h": 18.0
+  },
+  "fitted_on_A": {
+   "floor": 0.3,
+   "tau_h": 6.0,
+   "mae": 14.34
+  },
+  "period_A": [
+   "2022-09-23",
+   "2024-12-31"
+  ]
+ },
+ "period_B": [
+  "2025-01-01",
+  "2025-11-14"
+ ],
+ "check_B": {
+  "n": 50156,
+  "overall": {
+   "model_only": {
+    "mae": 13.74,
+    "bias": -3.47,
+    "smog_recall": 0.427,
+    "false_alarm": 0.391
+   },
+   "corrected_expert": {
+    "mae": 12.85,
+    "bias": -0.64,
+    "smog_recall": 0.602,
+    "false_alarm": 0.389
+   },
+   "corrected_current": {
+    "mae": 12.38,
+    "bias": -1.48,
+    "smog_recall": 0.591,
+    "false_alarm": 0.36
+   },
+   "corrected_fitted": {
+    "mae": 12.38,
+    "bias": -1.48,
+    "smog_recall": 0.591,
+    "false_alarm": 0.36
+   },
+   "persistence": {
+    "mae": 14.93,
+    "bias": 0.1,
+    "smog_recall": 0.574,
+    "false_alarm": 0.426
+   }
+  },
+  "winter": {
+   "model_only": {
+    "mae": 33.61,
+    "bias": -20.58,
+    "smog_recall": 0.532,
+    "false_alarm": 0.312
+   },
+   "corrected_expert": {
+    "mae": 29.72,
+    "bias": -7.87,
+    "smog_recall": 0.714,
+    "false_alarm": 0.282
+   },
+   "corrected_current": {
+    "mae": 29.07,
+    "bias": -11.51,
+    "smog_recall": 0.712,
+    "false_alarm": 0.278
+   },
+   "corrected_fitted": {
+    "mae": 29.07,
+    "bias": -11.51,
+    "smog_recall": 0.712,
+    "false_alarm": 0.278
+   },
+   "persistence": {
+    "mae": 37.56,
+    "bias": 0.3,
+    "smog_recall": 0.668,
+    "false_alarm": 0.332
+   }
+  },
+  "by_horizon": [
+   {
+    "h": "1-6",
+    "model_only": 14.2,
+    "corrected_expert": 9.67,
+    "corrected_current": 9.42,
+    "corrected_fitted": 9.42,
+    "persistence": 9.61
+   },
+   {
+    "h": "7-24",
+    "model_only": 13.65,
+    "corrected_expert": 14.03,
+    "corrected_current": 13.22,
+    "corrected_fitted": 13.22,
+    "persistence": 15.72
+   },
+   {
+    "h": "25-48",
+    "model_only": 13.56,
+    "corrected_expert": 14.01,
+    "corrected_current": 13.6,
+    "corrected_fitted": 13.6,
+    "persistence": 17.34
+   },
+   {
+    "h": "49-72",
+    "model_only": 13.52,
+    "corrected_expert": 13.64,
+    "corrected_current": 13.44,
+    "corrected_fitted": 13.44,
+    "persistence": 17.82
+   }
+  ]
+ }
+}

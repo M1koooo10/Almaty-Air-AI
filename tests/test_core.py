@@ -59,15 +59,15 @@ def test_sensor_correction_is_bounded():
     ratio, _level, n = district_ratio([], "medeu", city_median=None, cams_now=10.0)
     assert ratio == 1.0
     w = ratio_weight(np.array([1, 24, 72]))
-    assert w[0] > w[1] > w[2] >= 0.35
+    assert w[0] > w[1] > w[2] >= 0.30
 
 
 def test_sensor_decay_formula():
-    # k(h) = 1 + (r − 1) · (0.35 + 0.65 · e^(−h/18)): у h=0 поправка полная, дальше стремится к 35%.
-    w = ratio_weight(np.array([0, 18, 72, 1000]))
+    # k(h) = 1 + (r − 1) · (0.30 + 0.70 · e^(−h/6)): у h=0 поправка полная, дальше стремится к 30%.
+    w = ratio_weight(np.array([0, 6, 72, 1000]))
     assert w[0] == pytest.approx(1.0)
-    assert w[1] == pytest.approx(0.35 + 0.65 * np.exp(-1))
-    assert w[3] == pytest.approx(0.35, abs=1e-6)
+    assert w[1] == pytest.approx(0.30 + 0.70 * np.exp(-1))
+    assert w[3] == pytest.approx(0.30, abs=1e-6)
 
 
 def test_blend_weights_interpolate_and_vanish():
@@ -824,3 +824,32 @@ def test_other_pollutants_block(monkeypatch):
         raise OSError("CAMS недоступен")
     monkeypatch.setattr(f, "other_pollutants_forecast", boom)
     assert f.other_pollutants(t0, targets) is None                                # основной прогноз не ломается
+
+
+# ---------- OpenAQ: эталонная станция и проверка задним числом (airai/openaq.py, airai/groundtruth.py) ----------
+
+def test_openaq_parse_local_time_and_cleanup():
+    from airai import openaq
+    day = pd.DataFrame({
+        "location_id": 8876, "parameter": ["pm25", "pm25", "pm25", "pm10", "pm25"],
+        "datetime": ["2025-01-15T01:00:00+05:00", "2025-01-15T02:00:00+05:00", "2025-01-15T03:00:00+05:00",
+                     "2025-01-15T01:00:00+05:00", "2025-01-14T21:00:00Z"],
+        "value": [5.0, -999.0, 7.0, 50.0, 9.0],
+    })
+    s = openaq.parse([day])
+    # конец часа → начало часа, местное время без пояса; −999 и другие вещества отброшены; UTC переведено
+    assert s[pd.Timestamp("2025-01-15T00:00")] == 5.0
+    assert s[pd.Timestamp("2025-01-15T02:00")] == 7.0
+    assert s[pd.Timestamp("2025-01-15T01:00")] == 9.0   # 21:00Z = 02:00 местного, конец часа → 01:00
+    assert len(s) == 3 and s.index.tz is None
+
+
+def test_ground_truth_scores_and_target_comparison():
+    from airai import groundtruth
+    obs = np.array([10.0, 50.0, 80.0, 20.0])
+    sc = groundtruth._scores(obs, np.array([12.0, 40.0, 90.0, 40.0]))
+    assert sc["mae"] == 10.5 and sc["bias"] == 5.5
+    assert sc["smog_recall"] == 1.0 and sc["false_alarm"] == 0.333   # оба смоговых часа угаданы; 40 при 20 — ложная тревога
+    t = pd.date_range("2025-01-01", periods=4, freq="h")
+    tc = groundtruth.target_comparison(pd.Series([10.0, 20.0, 30.0, 40.0], index=t), pd.Series(obs, index=t))
+    assert tc["hours"] == 4 and tc["smog_hours"]["n"] == 2 and tc["smog_hours"]["cams_also_usg"] == 0.0

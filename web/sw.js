@@ -11,7 +11,7 @@
    VERSION и SHELL должны совпадать с index.html — это проверяет тест test_service_worker_precaches_current_assets. */
 "use strict";
 
-const VERSION = "27";
+const VERSION = "28";
 const SHELL_CACHE = `shell-v${VERSION}`;
 const DATA_CACHE = "data";
 const RUNTIME_CACHE = "runtime";
