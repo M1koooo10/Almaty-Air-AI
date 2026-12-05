@@ -20,7 +20,7 @@
 
   const state = { lang: "ru", fc: null, model: null, geo: null, hour: 0, sel: "almaly", timer: null, apiMode: false, snapshot: false };
   const charts = {};
-  let map = null, geoLayer = null, sensorLayer = null;
+  let map = null, geoLayer = null, sensorLayer = null, youMarker = null;
 
   const $ = (id) => document.getElementById(id);
   // Анимации (web/motion.js). Если файл не загрузился, сайт работает без них.
@@ -121,6 +121,7 @@
       if (typeof v === "string") el.setAttribute("aria-label", v);
     });
     if (M) M.refresh();  // заголовки с пословной анимацией (после подстановки текста)
+    renderGeoStatus();
     document.querySelectorAll(".lang button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.lang === state.lang)));
     try { localStorage.setItem("aa-lang", state.lang); } catch (_) { /* приватный режим */ }
     renderScale();
@@ -315,6 +316,53 @@
         <i style="background:${COLOR[c]}"></i><span class="s-name">${t.cat[c]}</span>
         <span class="s-pm">${range} ${t.unit}</span><span class="s-aqi">AQI ${AQI_RANGES[i]}</span></li>`;
     }).join("");
+  }
+
+  // ---------- «Мой район»: геолокация браузера ----------
+  // Координаты используются только здесь: район определяется в браузере (web/geo.js), никуда не отправляется
+  // и не сохраняется; запоминается, как и при обычном выборе, только id района.
+  function renderGeoStatus() {
+    const t = T();
+    const g = state.geoStatus;
+    const el = $("geo-status");
+    if (!g) { el.textContent = t.geo_note; el.className = "geo-status muted small"; return; }
+    const v = t[g.key];
+    el.textContent = typeof v === "function" ? v(g.arg && byId(g.arg) ? districtName(byId(g.arg)) : "") : v;
+    el.className = `geo-status small${g.warn ? " warn" : ""}`;
+  }
+
+  function locate() {
+    const btn = $("geo-btn");
+    if (!("geolocation" in navigator) || !state.geo || !window.AirGeo) return;
+    state.geoStatus = { key: "geo_locating" };
+    renderGeoStatus();
+    btn.disabled = true;
+    navigator.geolocation.getCurrentPosition((pos) => {
+      btn.disabled = false;
+      const { latitude: lat, longitude: lon } = pos.coords;
+      const id = window.AirGeo.districtOf(lat, lon, state.geo);
+      if (map) {
+        if (youMarker) youMarker.remove();
+        youMarker = L.circleMarker([lat, lon], { radius: 8, weight: 3, color: "#fff", fillColor: PAL.accent, fillOpacity: 1 })
+          .bindTooltip(T().geo_you, { direction: "top" }).addTo(map);
+      }
+      if (!id || !state.fc || !byId(id)) {
+        state.geoStatus = { key: "geo_outside", warn: true };
+        renderGeoStatus();
+        return;
+      }
+      select(id);
+      state.geoStatus = { key: "geo_found", arg: id };
+      renderGeoStatus();
+      const calm = !M || M.reduced;
+      if (map) map.setView([lat, lon], Math.max(map.getZoom(), 12), { animate: !calm });
+      // на телефоне панель района ниже карты — показываем её
+      if (window.matchMedia("(max-width: 900px)").matches) $("panel").scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "start" });
+    }, (err) => {
+      btn.disabled = false;
+      state.geoStatus = { key: err.code === 1 ? "geo_denied" : "geo_error", warn: true };
+      renderGeoStatus();
+    }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 10 * 60 * 1000 });
   }
 
   // ---------- панель района ----------
@@ -722,6 +770,7 @@
     $("slider").addEventListener("input", (e) => setHour(Number(e.target.value)));
     $("play").addEventListener("click", togglePlay);
     $("show-sensors").addEventListener("change", renderSensors);
+    $("geo-btn").addEventListener("click", locate);
     $("rank").addEventListener("click", (e) => { const b = e.target.closest("button[data-id]"); if (b) select(b.dataset.id); });
     initDialog();
     applyLang();
@@ -732,6 +781,8 @@
         state.geo = geo; state.fc = fc;
         if (!byId(state.sel)) state.sel = fc.districts[0].id;
         if (geo) initMap(); else { $("map").hidden = true; $("map-fallback").hidden = false; $("map-fallback").textContent = T().map_fallback; }
+        // «Мой район» — только если браузер умеет геолокацию и границы районов загрузились
+        $("geo-row").hidden = !(geo && "geolocation" in navigator && window.AirGeo);
         renderAll();
         if (state.model) $("f-text").textContent = T().f_text(spread(0), spread(71));
       } catch (e) {

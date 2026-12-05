@@ -690,3 +690,30 @@ def test_external_scripts_and_styles_have_sri():
         assert 'crossorigin="anonymous"' in t, f"без crossorigin браузер не проверит хэш: {t[:90]}"
         checked += 1
     assert checked == 3                       # Leaflet CSS, Leaflet JS, Chart.js
+
+
+# ---------- «Мой район»: браузер и сервер определяют район одинаково (4.2) ----------
+
+def test_js_and_python_agree_on_district():
+    import shutil
+    import subprocess
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node.js не установлен")
+    root = Path(__file__).resolve().parents[1]
+    rng = np.random.default_rng(42)
+    pts = [(float(a), float(b)) for a, b in zip(rng.uniform(43.03, 43.45, 2000), rng.uniform(76.70, 77.20, 2000), strict=True)]
+    pts += [(43.2382, 76.9455), (43.255, 76.905), (43.22, 76.85), (43.36, 76.97), (42.9, 74.6)]  # точки из test_district_lookup
+    script = (
+        "const g=require(process.argv[1]); const fs=require('fs');"
+        "const geo=JSON.parse(fs.readFileSync(process.argv[2],'utf8')); const pts=JSON.parse(fs.readFileSync(0,'utf8'));"
+        "process.stdout.write(JSON.stringify(pts.map(([la,lo])=>g.districtOf(la,lo,geo))));"
+    )
+    out = subprocess.run([node, "-e", script, str(root / "web" / "geo.js"), str(root / "data" / "almaty_districts.geojson")],
+                         input=json.dumps(pts), capture_output=True, text=True, check=True).stdout
+    js = json.loads(out)
+    py = [district_of(la, lo) for la, lo in pts]
+    diff = [(p, a, b) for p, a, b in zip(pts, js, py, strict=True) if a != b]
+    assert not diff, f"JS и Python расходятся: {diff[:5]}"
+    assert sum(x is not None for x in py) > 500        # проверка реально задела точки внутри районов
+    assert js[-5:] == ["bostandyk", "almaly", "auezov", "turksib", None]

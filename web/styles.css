@@ -140,6 +140,15 @@ h2 { font: 700 clamp(26px, 3.2vw, 38px)/1.15 var(--display); letter-spacing: -.0
 .legend span.dark { color: var(--ink); }
 .map-fallback { margin: 0; padding: 48px 24px; text-align: center; background: var(--surface-2); color: var(--ink-2); }
 .map-hint { display: none; margin: 8px 0 0; }
+.geo-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 12px; }
+.geo-row[hidden] { display: none; }
+.geo-btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--line); background: var(--paper); color: var(--ink); font: 600 14px/1 var(--text);
+  transition: border-color var(--d-fast, .18s) ease, background-color var(--d-fast, .18s) ease; }
+.geo-btn:hover { border-color: var(--accent); }
+.geo-btn svg { color: var(--accent); }
+.geo-btn:disabled { opacity: .6; cursor: progress; }
+.geo-status.warn { color: var(--error); }
 @media (pointer: coarse) { .map-hint { display: block; } }
 
 /* скелетоны вместо «…» на время загрузки */

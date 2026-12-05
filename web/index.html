@@ -13,8 +13,8 @@
   <!-- Библиотеки с CDN — с хэшем целостности (SRI): подменённый файл браузер не выполнит. Хэши сверены с cdnjs.
        Google Fonts хэшировать нельзя: CSS шрифтов генерируется под каждый браузер. -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" integrity="sha512-h9FcoyWjHcOcmEVkxOfTLnmZFWIH0iZhZT1H2TbOq55xssQGEJHEaIm+PgoUaZbRvQTNTluNOEfb1ZRy6D3BOw==" crossorigin="anonymous" referrerpolicy="no-referrer">
-  <link rel="stylesheet" href="styles.css?v=23">
-  <link rel="stylesheet" href="motion.css?v=23">
+  <link rel="stylesheet" href="styles.css?v=24">
+  <link rel="stylesheet" href="motion.css?v=24">
 </head>
 <body>
   <a class="skip" href="#map-section" data-i18n="skip">Перейти к карте</a>
@@ -105,6 +105,13 @@
             <div class="legend" id="legend" aria-hidden="true"></div>
           </div>
           <p class="map-hint muted small" data-i18n="map_hint">На телефоне карту двигают двумя пальцами, район удобнее выбрать в списке ниже.</p>
+          <div class="geo-row" id="geo-row" hidden>
+            <button type="button" class="geo-btn" id="geo-btn">
+              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7Zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5Z"/></svg>
+              <span data-i18n="geo_btn">Мой район</span>
+            </button>
+            <span class="geo-status muted small" id="geo-status" aria-live="polite" data-i18n="geo_note">Координаты не покидают ваш браузер.</span>
+          </div>
 
           <div class="timebar" data-reveal style="--delay:120ms">
             <button type="button" class="play" id="play" data-magnetic data-i18n-aria="play" aria-label="Проиграть прогноз">
@@ -264,8 +271,9 @@ GET /docs</pre>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" integrity="sha512-puJW3E/qXDqYp9IfhAI54BJEaWIfloJ7JWs7OeD5i6ruC9JZL1gERT1wjtwXFlh7CjE7ZJ+/vcRZRkIYIb6p4g==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" integrity="sha512-CQBWl4fJHWbryGE+Pc7UAxWMUMNMWzWxF4SQo9CgkJIN1kx6djDQZjh3Y8SZ1d+6I+1zze6Z7kHXO7q3UyZAWw==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-  <script src="i18n.js?v=23"></script>
-  <script src="motion.js?v=23"></script>
-  <script src="app.js?v=23"></script>
+  <script src="i18n.js?v=24"></script>
+  <script src="motion.js?v=24"></script>
+  <script src="geo.js?v=24"></script>
+  <script src="app.js?v=24"></script>
 </body>
 </html>
