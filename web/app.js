@@ -10,6 +10,12 @@
   const DARK_TEXT = new Set(["moderate", "usg"]);
   const css = getComputedStyle(document.documentElement);
   const COLOR = Object.fromEntries(CATS.map((c) => [c, css.getPropertyValue(`--q-${c}`).trim()]));
+  // Цвета интерфейса для графиков и карты — из CSS-переменных (палитра задана в styles.css).
+  const cssVar = (name) => css.getPropertyValue(name).trim();
+  const PAL = {
+    ink: cssVar("--ink"), muted: cssVar("--chart-muted"), grid: cssVar("--line"),
+    accent: cssVar("--accent"), persist: cssVar("--chart-persist"),
+  };
   const STALE_HOURS = 6;
 
   const state = { lang: "ru", fc: null, model: null, geo: null, hour: 0, sel: "almaly", timer: null, apiMode: false, snapshot: false };
@@ -210,7 +216,7 @@
       if (!d) return;
       const pm = pmAt(d, state.hour);
       const isSel = id === state.sel;
-      layer.setStyle({ fillColor: colorOf(pm), color: isSel ? "#1C2A3A" : "#fff", weight: isSel ? 3 : 1.5, fillOpacity: 0.6 });
+      layer.setStyle({ fillColor: colorOf(pm), color: isSel ? PAL.ink : "#fff", weight: isSel ? 3 : 1.5, fillOpacity: 0.6 });
       if (isSel) layer.bringToFront();
       const label = `${esc(districtName(d))}<br>${round(pm)}`;
       if (layer.getTooltip()) layer.setTooltipContent(label);
@@ -418,7 +424,7 @@
       const { ctx, chartArea: a, scales: { x } } = chart;
       const px = x.getPixelForValue(opts.hour);
       ctx.save();
-      ctx.strokeStyle = "#1C2A3A";
+      ctx.strokeStyle = PAL.ink;
       ctx.setLineDash([4, 3]);
       ctx.beginPath(); ctx.moveTo(px, a.top); ctx.lineTo(px, a.bottom); ctx.stroke();
       ctx.restore();
@@ -438,9 +444,9 @@
       data: {
         labels,
         datasets: [
-          { label: t.chart_pm, data, borderColor: "#1C2A3A", borderWidth: 2.2, pointRadius: 0, tension: 0.3,
+          { label: t.chart_pm, data, borderColor: PAL.ink, borderWidth: 2.2, pointRadius: 0, tension: 0.3,
             segment: { borderColor: (c) => colorOf((c.p0.parsed.y + c.p1.parsed.y) / 2) } },
-          ...(showModel ? [{ label: t.chart_model, data: [null, ...d.model_only], borderColor: "#8A98A6",
+          ...(showModel ? [{ label: t.chart_model, data: [null, ...d.model_only], borderColor: PAL.muted,
             borderDash: [5, 4], borderWidth: 1.4, pointRadius: 0, tension: 0.3 }] : []),
         ],
       },
@@ -452,7 +458,7 @@
           x: { type: "linear", min: 0, max: 72, grid: { display: false },
             ticks: { stepSize: small() ? 24 : 12, maxRotation: 0, font: { size: 11 },
               callback: (v) => (v === 0 ? t.now : fmt(timeAt(v), { weekday: "short", hour: "2-digit" })) } },
-          y: { min: 0, max: Math.max(40, Math.ceil(max / 10) * 10), grid: { color: "#D5DEE6" }, ticks: { font: { size: 11 } },
+          y: { min: 0, max: Math.max(40, Math.ceil(max / 10) * 10), grid: { color: PAL.grid }, ticks: { font: { size: 11 } },
             title: { display: !small(), text: t.unit, font: { size: 11 } } },
         },
         plugins: {
@@ -536,7 +542,7 @@
     const m = state.model;
     const byH = m.test_by_horizon;
     const anim = animate ? { duration: 1100, easing: "easeOutQuart" } : false;
-    const ink = "#1C2A3A", grey = "#8A98A6", haze = "#B08F55", accent = "#1F7A8C";
+    const { ink, muted: grey, persist: haze, accent } = PAL;
     const legend = { position: "bottom", labels: { boxWidth: 18, boxHeight: 2, font: { size: small() ? 11 : 12 } } };
     if (charts.h) charts.h.destroy();
     charts.h = new Chart($("h-chart"), {
@@ -555,7 +561,7 @@
         interaction: { mode: "index", intersect: false },
         scales: {
           x: { type: "linear", min: 1, max: 72, title: { display: true, text: t.h_axis }, ticks: { stepSize: 12 }, grid: { display: false } },
-          y: { min: 0, title: { display: true, text: t.mae_axis }, grid: { color: "#E3E9EE" } },
+          y: { min: 0, title: { display: true, text: t.mae_axis }, grid: { color: PAL.grid } },
         },
         plugins: {
           legend,
@@ -584,7 +590,7 @@
         interaction: { mode: "index", intersect: false },
         scales: {
           x: { ticks: { maxTicksLimit: small() ? 4 : 8, maxRotation: 0, callback: (_v, i) => fmt(ex.t[i], { day: "numeric", month: "short" }) }, grid: { display: false } },
-          y: { min: 0, title: { display: true, text: t.chart_pm }, grid: { color: "#E3E9EE" } },
+          y: { min: 0, title: { display: true, text: t.chart_pm }, grid: { color: PAL.grid } },
         },
         plugins: {
           legend,
@@ -667,6 +673,7 @@
     } catch (_) { /* ok */ }
 
     if (!hasCharts()) document.querySelectorAll(".chart-box").forEach((el) => { el.hidden = true; });
+    else { Chart.defaults.color = cssVar("--ink-2"); Chart.defaults.borderColor = PAL.grid; }
     document.querySelectorAll(".lang button").forEach((b) => b.addEventListener("click", () => {
       if (b.dataset.lang === state.lang) return;
       const go = () => { state.lang = b.dataset.lang; applyLang(); };

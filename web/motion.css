@@ -133,7 +133,7 @@
 .hero::before {
   content: ""; position: absolute; z-index: 0; pointer-events: none;
   width: 70vmax; height: 70vmax; right: -20vmax; top: -38vmax; border-radius: 50%;
-  background: radial-gradient(closest-side, rgba(255, 255, 255, .75), rgba(255, 255, 255, 0));
+  background: radial-gradient(closest-side, rgba(255, 240, 222, .85), rgba(255, 240, 222, 0)); /* рассветное солнце */
   transform: translate3d(calc(var(--sy, 0) * .05px), calc(var(--sy, 0) * .12px), 0);
 }
 
@@ -142,14 +142,14 @@
 .ethics { overflow: hidden; isolation: isolate; }
 .ethics::before {
   content: ""; position: absolute; inset: -30% -10% auto auto; width: 70%; height: 140%; z-index: -1; pointer-events: none;
-  background: radial-gradient(closest-side, rgba(31, 122, 140, .35), transparent 70%),
-              radial-gradient(closest-side at 30% 70%, rgba(200, 178, 138, .18), transparent 70%);
+  background: radial-gradient(closest-side, rgba(var(--accent-rgb), .32), transparent 70%),
+              radial-gradient(closest-side at 30% 70%, rgba(var(--haze-rgb), .2), transparent 70%);
 }
 .how { position: relative; }
 
 /* ---------- шапка: прогресс чтения и тень при прокрутке ---------- */
 .topbar { transition: box-shadow var(--d-base) var(--ease-out), background-color var(--d-base) var(--ease-out); }
-.topbar.is-scrolled { box-shadow: 0 6px 24px -12px rgba(28, 42, 58, .35); background: rgba(238, 242, 245, .82); }
+.topbar.is-scrolled { box-shadow: 0 6px 24px -12px rgba(var(--ink-rgb), .3); background: rgba(251, 246, 239, .82); }
 .progress { position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--accent); transform-origin: left; transform: scaleX(var(--p, 0)); pointer-events: none; }
 
 /* навигация: подчёркивание выезжает, активная секция подсвечена */
@@ -172,11 +172,11 @@ html.motion-ready .lang button[aria-pressed="true"] { background: transparent; }
   background: linear-gradient(115deg, transparent 30%, rgba(255, 255, 255, .22) 50%, transparent 70%);
   transform: translateX(-120%); transition: transform .9s var(--ease-out);
 }
-.btn:hover { box-shadow: 0 10px 28px -10px rgba(20, 88, 102, .65); }
+.btn:hover { box-shadow: 0 10px 28px -10px rgba(var(--accent-rgb), .55); }
 .btn:hover::after { transform: translateX(120%); }
 .btn:active, .play:active, .lang button:active, .dlg-close:active, .rank-list button:active { transform: scale(.96); }
 .play { transition: background-color var(--d-base) var(--ease-out), box-shadow var(--d-base) var(--ease-out), transform var(--d-fast) var(--ease-out); }
-.play:hover { box-shadow: 0 0 0 6px rgba(31, 122, 140, .15); }
+.play:hover { box-shadow: 0 0 0 6px rgba(var(--accent-rgb), .18); }
 [data-magnetic] { will-change: transform; }
 .magnet-release { transition: transform .7s var(--ease-spring) !important; }
 .dlg-close { transition: transform var(--d-base) var(--ease-spring), background-color var(--d-fast) ease; }
@@ -197,19 +197,19 @@ html.motion-ready .lang button[aria-pressed="true"] { background: transparent; }
 [data-spotlight] { position: relative; isolation: isolate; }
 [data-spotlight]::after {
   content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: -1;
-  background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 50%), rgba(31, 122, 140, .09), transparent 60%);
+  background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 50%), rgba(var(--accent-rgb), .08), transparent 60%);
   opacity: 0; transition: opacity .5s var(--ease-out);
 }
 [data-spotlight].is-lit::after { opacity: 1; }
 .metric-block[data-spotlight], .formula[data-spotlight] { box-shadow: 0 0 0 1px transparent; transition: box-shadow .5s var(--ease-out); }
-.metric-block[data-spotlight].is-lit, .formula[data-spotlight].is-lit { box-shadow: 0 0 0 1px rgba(31, 122, 140, .18), 0 18px 40px -28px rgba(28, 42, 58, .45); }
-.ethics[data-spotlight]::after { background: radial-gradient(520px circle at var(--mx, 50%) var(--my, 50%), rgba(255, 255, 255, .06), transparent 60%); }
+.metric-block[data-spotlight].is-lit, .formula[data-spotlight].is-lit { box-shadow: 0 0 0 1px rgba(var(--accent-rgb), .2), 0 18px 40px -28px rgba(var(--ink-rgb), .4); }
+.ethics[data-spotlight]::after { background: radial-gradient(520px circle at var(--mx, 50%) var(--my, 50%), rgba(255, 236, 214, .07), transparent 60%); }
 
 /* 3D-наклон небольших карточек */
 [data-tilt] { transform-style: preserve-3d; will-change: transform; }
 .tilt-release { transition: transform .8s var(--ease-spring) !important; }
 .day, .split div { transition: transform .3s var(--ease-out), box-shadow .45s var(--ease-out), border-color .45s var(--ease-out); }
-.day:hover, .split div:hover { box-shadow: 0 14px 28px -20px rgba(28, 42, 58, .5); }
+.day:hover, .split div:hover { box-shadow: 0 14px 28px -20px rgba(var(--ink-rgb), .45); }
 
 /* ---------- «конвейер» модели: линия — псевдоэлемент, чтобы её можно было прорисовать ---------- */
 .pipeline { position: relative; border-top: 0; padding-top: 3px; }

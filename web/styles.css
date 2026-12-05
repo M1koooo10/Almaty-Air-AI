@@ -1,17 +1,44 @@
-/* Almaty Air AI — зимнее небо над Алатау, бурый смог над городом */
+/* Almaty Air AI — палитра «рассвет в горах»: кремовое утро, лиловые хребты Алатау,
+   персиковая дымка над городом, терракотовый акцент. Все цвета интерфейса — здесь;
+   графики и карта (app.js) тоже берут их из этих переменных.
+   Контраст текста проверен по WCAG AA (≥ 4.5:1). */
 :root {
-  --sky: #EEF2F5;
-  --paper: #FFFFFF;
-  --ink: #1C2A3A;
-  --ink-2: #4A5A6A;
-  --ridge: #3E5468;
-  --haze: #C8B28A;
-  --haze-top: #D9CBA9;
-  --haze-mid: #C8B28A;
-  --haze-low: #A8946C;
-  --accent: #1F7A8C;
-  --accent-ink: #145866;
-  --line: #D5DEE6;
+  /* поверхности */
+  --sky: #FBF6EF;          /* фон страницы — кремовый */
+  --paper: #FFFFFF;        /* карточки */
+  --surface-2: #F4EBDF;    /* вторичные поверхности: скелетоны, подложка карты */
+  --line: #EADFD2;
+  /* текст */
+  --ink: #2B1E17;          /* тёмный шоколад, 15:1 на фоне */
+  --ink-2: #6E5D52;        /* вторичный, 5.8:1 */
+  --ink-rgb: 43, 30, 23;
+  --on-dark: #F3E9DF;      /* текст на тёмной секции */
+  /* акцент */
+  --accent: #D2643C;       /* терракота */
+  --accent-ink: #A8482A;   /* для ссылок и hover, 5.4:1 */
+  --accent-rgb: 210, 100, 60;
+  /* горы и небо на рассвете */
+  --dawn-top: #F3D2C3;
+  --dawn-mid: #F8E3D3;
+  --dawn-low: #FBF1E6;
+  --mtn-far: #CDB9CF;
+  --ridge: #7B6A8E;        /* лиловый хребет */
+  --ridge-ink: #5E4E72;    /* номера шагов: белый текст 7.5:1 */
+  --mtn-foot: #5C4A66;
+  --city: #3B2B35;
+  /* дымка */
+  --haze: #D9B68A;
+  --haze-top: #EED3B0;
+  --haze-mid: #D9B68A;
+  --haze-low: #B88F62;
+  --haze-rgb: 217, 182, 138;
+  --dust: #8A6248;         /* частицы PM2.5 в hero */
+  /* состояния */
+  --warn-bg: #FDEEDD;
+  --error: #9A2F18;
+  /* графики */
+  --chart-muted: #A79484;
+  --chart-persist: #C08A4E;
   --q-good: #4CAF7A;
   --q-moderate: #E2BE3C;
   --q-usg: #EE8B3A;
@@ -48,7 +75,7 @@ a { color: var(--accent-ink); }
   position: sticky; top: 0; z-index: 1000;
   display: flex; align-items: center; gap: 24px;
   padding: 10px var(--gutter);
-  background: rgba(238, 242, 245, .9);
+  background: rgba(251, 246, 239, .88);
   backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--line);
 }
@@ -62,7 +89,7 @@ a { color: var(--accent-ink); }
 .lang button[aria-pressed="true"] { background: var(--ink); color: #fff; }
 
 /* ---------- hero ---------- */
-.hero { position: relative; display: flex; flex-direction: column; overflow: hidden; background: linear-gradient(#D3DFE9, #E1E9F0 70%, #DCE6EE); }
+.hero { position: relative; display: flex; flex-direction: column; overflow: hidden; background: linear-gradient(var(--dawn-top), var(--dawn-mid) 55%, var(--dawn-low)); }
 .skyline { order: 2; display: block; width: 100%; height: clamp(220px, 30vw, 400px); margin-top: -40px; }
 #haze { transition: y 1.6s ease, height 1.6s ease, opacity 1.6s ease; }
 @media (prefers-reduced-motion: reduce) { #haze { transition: none; } }
@@ -96,28 +123,28 @@ h2 { font: 700 clamp(26px, 3.2vw, 38px)/1.15 var(--display); letter-spacing: -.0
 .fresh { display: flex; flex-wrap: wrap; gap: 8px; font-size: 13px; }
 .badge { display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px; border-radius: 999px; background: var(--sky); color: var(--ink); border: 1px solid var(--line); }
 .badge .pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--q-good); }
-.badge.warn { background: #FFF4E5; border-color: var(--q-usg); }
+.badge.warn { background: var(--warn-bg); border-color: var(--q-usg); }
 .badge.warn .pulse { background: var(--q-usg); }
-.notice { background: #FFF4E5; border-left: 4px solid var(--q-usg); padding: 10px 14px; border-radius: 6px; margin: 0 0 16px; font-size: 15px; }
-.error-text { color: #8A2A1C; font-weight: 500; }
+.notice { background: var(--warn-bg); border-left: 4px solid var(--q-usg); padding: 10px 14px; border-radius: 6px; margin: 0 0 16px; font-size: 15px; }
+.error-text { color: var(--error); font-weight: 500; }
 .ws-grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 28px; align-items: start; }
 
 .map-wrap { position: relative; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); }
-#map { height: clamp(380px, 58vh, 560px); background: #E4EAF0; }
+#map { height: clamp(380px, 58vh, 560px); background: var(--surface-2); }
 .legend {
   position: absolute; left: 12px; bottom: 12px; z-index: 500;
   display: flex; border-radius: 6px; overflow: hidden; font-size: 11px; font-weight: 600;
-  box-shadow: 0 1px 3px rgba(28, 42, 58, .25);
+  box-shadow: 0 1px 3px rgba(var(--ink-rgb), .25);
 }
 .legend span { padding: 4px 7px; color: #fff; }
 .legend span.dark { color: var(--ink); }
-.map-fallback { margin: 0; padding: 48px 24px; text-align: center; background: #E4EAF0; color: var(--ink-2); }
+.map-fallback { margin: 0; padding: 48px 24px; text-align: center; background: var(--surface-2); color: var(--ink-2); }
 .map-hint { display: none; margin: 8px 0 0; }
 @media (pointer: coarse) { .map-hint { display: block; } }
 
 /* скелетоны вместо «…» на время загрузки */
 .skeleton { display: inline-block; height: 1em; width: 100%; max-width: 100%; vertical-align: middle; border-radius: 6px;
-  background: linear-gradient(90deg, #E1E8EE 25%, #EEF2F5 50%, #E1E8EE 75%); background-size: 200% 100%; animation: shimmer 1.3s linear infinite; }
+  background: linear-gradient(90deg, var(--surface-2) 25%, var(--sky) 50%, var(--surface-2) 75%); background-size: 200% 100%; animation: shimmer 1.3s linear infinite; }
 @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 @media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
 
@@ -133,6 +160,7 @@ h2 { font: 700 clamp(26px, 3.2vw, 38px)/1.15 var(--display); letter-spacing: -.0
 .ticks { position: relative; height: 16px; font-size: 12px; color: var(--ink-2); }
 .ticks span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
 .ticks span:first-child { transform: none; }
+.ticks span:last-child { transform: translateX(-100%); } /* последняя подпись не вылезает за край */
 
 .toggle { display: inline-flex; gap: 8px; align-items: center; margin-top: 14px; font-size: 15px; cursor: pointer; }
 .toggle input { accent-color: var(--accent); width: 16px; height: 16px; }
@@ -201,8 +229,11 @@ h2 { font: 700 clamp(26px, 3.2vw, 38px)/1.15 var(--display); letter-spacing: -.0
 .fbar::after { content: ""; position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: var(--ink-2); }
 .fval { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
 
+/* тёплый тон серой подложки карты под палитру сайта */
+.leaflet-tile-pane { filter: sepia(.22) saturate(1.05) hue-rotate(-6deg); }
+
 /* маркеры датчиков */
-.sensor-dot { border-radius: 50%; border: 1.5px solid #fff; box-shadow: 0 0 0 1px rgba(28,42,58,.35); }
+.sensor-dot { border-radius: 50%; border: 1.5px solid #fff; box-shadow: 0 0 0 1px rgba(var(--ink-rgb), .35); }
 .leaflet-tooltip.dist-label { background: none; border: 0; box-shadow: none; font: 600 12px/1.1 var(--text); color: var(--ink); text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff; padding: 0; }
 .leaflet-tooltip.dist-label::before { display: none; }
 
@@ -211,7 +242,7 @@ h2 { font: 700 clamp(26px, 3.2vw, 38px)/1.15 var(--display); letter-spacing: -.0
 .lead { max-width: 62ch; color: var(--ink-2); font-size: 17px; margin: 10px 0 32px; }
 .pipeline { list-style: none; counter-reset: step; margin: 0 0 48px; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; border-top: 3px solid var(--ridge); }
 .pipeline li { counter-increment: step; padding: 18px 18px 0 0; position: relative; }
-.pipeline li::before { content: counter(step); position: absolute; top: -17px; left: 0; width: 30px; height: 30px; border-radius: 50%; background: var(--ridge); color: #fff; font: 700 14px/30px var(--display); text-align: center; }
+.pipeline li::before { content: counter(step); position: absolute; top: -17px; left: 0; width: 30px; height: 30px; border-radius: 50%; background: var(--ridge-ink); color: #fff; font: 700 14px/30px var(--display); text-align: center; }
 .pipeline h3 { font: 600 17px/1.3 var(--text); margin: 14px 0 6px; }
 .pipeline p { margin: 0; font-size: 15px; color: var(--ink-2); }
 .metrics-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
@@ -235,7 +266,7 @@ h2 { font: 700 clamp(26px, 3.2vw, 38px)/1.15 var(--display); letter-spacing: -.0
 .table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .mtable tbody th { font-weight: 500; text-align: left; }
 .mtable tr.best th { font-weight: 700; color: var(--accent-ink); }
-.data-note { margin: 8px 0 0; padding: 9px 12px; border-radius: 8px; background: #FFF4E5; font-size: 14px; }
+.data-note { margin: 8px 0 0; padding: 9px 12px; border-radius: 8px; background: var(--warn-bg); font-size: 14px; }
 .imp { list-style: none; margin: 10px 0 0; padding: 0; columns: 2; column-gap: 32px; }
 .imp li { break-inside: avoid; display: grid; grid-template-columns: minmax(0, 1fr) 90px 40px; gap: 10px; align-items: center; padding: 5px 0; font-size: 14px; }
 .imp .bar { height: 8px; background: var(--sky); border-radius: 4px; overflow: hidden; }
@@ -243,7 +274,7 @@ h2 { font: 700 clamp(26px, 3.2vw, 38px)/1.15 var(--display); letter-spacing: -.0
 .imp .v { text-align: right; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 
 /* ---------- этика ---------- */
-.ethics { padding: 64px var(--gutter); background: var(--ink); color: #E8EEF3; }
+.ethics { padding: 64px var(--gutter); background: var(--ink); color: var(--on-dark); }
 .ethics h2 { color: #fff; }
 .eth-list { max-width: 900px; margin: 24px 0 0; padding: 0 0 0 20px; display: grid; gap: 12px; font-size: 16px; }
 .eth-list li::marker { color: var(--haze); }
@@ -255,7 +286,7 @@ h2 { font: 700 clamp(26px, 3.2vw, 38px)/1.15 var(--display); letter-spacing: -.0
 
 /* окно «API и данные» */
 dialog#api-dialog { width: min(720px, calc(100vw - 24px)); max-height: calc(100vh - 48px); border: 0; border-radius: 14px; padding: 22px; color: var(--ink); }
-dialog#api-dialog::backdrop { background: rgba(28, 42, 58, .55); }
+dialog#api-dialog::backdrop { background: rgba(var(--ink-rgb), .55); }
 .dlg-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
 .dlg-head h2 { font-size: clamp(20px, 3vw, 26px); }
 .dlg-close { flex: none; width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line); background: var(--paper); font-size: 22px; line-height: 1; cursor: pointer; color: var(--ink); }
@@ -263,7 +294,7 @@ dialog#api-dialog::backdrop { background: rgba(28, 42, 58, .55); }
 .api-list { padding-left: 18px; display: grid; gap: 6px; }
 .api-pre { background: var(--sky); border-radius: 8px; padding: 12px; font-size: 12.5px; line-height: 1.45; overflow: auto; max-height: 320px; margin: 0; }
 
-.error-box { background: #FFF4E5; border-left: 4px solid var(--q-usg); padding: 12px 14px; border-radius: 6px; margin-bottom: 16px; }
+.error-box { background: var(--warn-bg); border-left: 4px solid var(--q-usg); padding: 12px 14px; border-radius: 6px; margin-bottom: 16px; }
 
 /* ---------- адаптив ---------- */
 @media (max-width: 1100px) {

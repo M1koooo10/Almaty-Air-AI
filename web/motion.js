@@ -139,7 +139,7 @@
       if (Math.abs(dy) < 1) return;
       el.animate([{ transform: `translate3d(0, ${dy}px, 0)` }, { transform: "none" }], { duration, easing: EASE_OUT });
       // строка, которая поднялась (воздух стал чище), на миг подсвечивается
-      if (highlight && dy > 0) el.animate([{ backgroundColor: "rgba(76, 175, 122, .14)" }, { backgroundColor: "transparent" }], { duration: 900, easing: "ease-out" });
+      if (highlight && dy > 0) el.animate([{ backgroundColor: "rgba(76, 175, 122, .16)" }, { backgroundColor: "transparent" }], { duration: 900, easing: "ease-out" });
     });
   }
 
@@ -308,6 +308,7 @@
      скорость дрейфа — с ветром. Курсор работает как порыв ветра и расталкивает их. */
   const air = (() => {
     let canvas, ctx, hero;
+    let dust = "rgb(120, 86, 58)"; // тон пыли берётся из палитры (--dust), см. init()
     let W = 0, H = 0, dpr = 1;
     let target = 0, wind = 1, alpha = 0.4;
     let visible = true, running = false, last = 0;
@@ -342,7 +343,7 @@
       else if (ps.length > target) ps.pop();
 
       ctx.clearRect(0, 0, W, H);
-      ctx.fillStyle = "rgb(104, 88, 60)";
+      ctx.fillStyle = dust;
       const R = 130;
       for (const p of ps) {
         p.x += p.vx * wind * dt;
@@ -381,6 +382,7 @@
       canvas.setAttribute("aria-hidden", "true");
       hero.prepend(canvas);
       ctx = canvas.getContext("2d");
+      dust = getComputedStyle(root).getPropertyValue("--dust").trim() || dust;
       resize();
       if ("ResizeObserver" in window) new ResizeObserver(resize).observe(hero);
       if (hasIO) new IntersectionObserver(([e]) => { visible = e.isIntersecting; start(); }).observe(hero);
