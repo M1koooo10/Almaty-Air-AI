@@ -528,3 +528,63 @@ def test_watchdog_age_and_decision():
     assert w.should_dispatch(260, 0, 200)[0] is True                    # cron пропустил запуск — запускаем
     assert w.should_dispatch(None, 0, 200)[0] is True                   # прогноза ещё нет
     assert w.should_dispatch(600, 1, 200)[0] is False                   # уже считается — не дублируем
+
+
+# ---------- лучшее время на улице (airai/advice.py) ----------
+
+def _hours(start, n):
+    from datetime import datetime, timedelta
+    t0 = datetime.fromisoformat(start)
+    return [(t0 + timedelta(hours=h)).strftime("%Y-%m-%dT%H:%M") for h in range(n)]
+
+
+def test_best_window_prefers_cleanest_daytime_window():
+    from airai.advice import best_window
+    times = _hours("2026-12-05T00:00", 24)           # 00:00 … 23:00
+    pm = [5.0] * 6 + [40.0] * 18                       # ночью чище всего, но ночь не предлагаем
+    pm[14], pm[15] = 12.0, 14.0                        # самое чистое дневное окно — 14:00–15:00
+    b = best_window(times, pm)
+    assert b == {"from": "2026-12-05T14:00", "to": "2026-12-05T15:00", "pm25": 13.0}
+
+
+def test_best_window_day_bounds_and_horizon():
+    from airai.advice import best_window
+    times = _hours("2026-12-05T00:00", 48)
+    pm = [50.0] * 48
+    pm[20] = pm[21] = 10.0                             # 20:00–22:00 — последнее допустимое окно
+    assert best_window(times, pm)["from"] == "2026-12-05T20:00"
+    pm2 = [50.0] * 48
+    pm2[21] = pm2[22] = 10.0                           # 21:00–23:00 заходит за 22:00 — не предлагаем
+    assert best_window(times, pm2)["from"] != "2026-12-05T21:00"
+    pm3 = [50.0] * 48
+    pm3[33] = pm3[34] = 1.0                            # завтра в 09:00 чище, но это за пределами 24 ч
+    assert best_window(times, pm3)["from"].startswith("2026-12-05")
+    assert best_window(times, pm3, hours=48)["from"] == "2026-12-06T09:00"
+
+
+def test_best_window_ties_gaps_and_night_only():
+    from airai.advice import best_window
+    times = _hours("2026-12-05T07:00", 6)
+    assert best_window(times, [20.0] * 6)["from"] == "2026-12-05T07:00"     # при равенстве — раньше
+    assert best_window(times, [None, 1.0, 30, 30, 30, 30])["from"] == "2026-12-05T08:00"  # окно с пропуском пропущено
+    night = _hours("2026-12-05T22:00", 8)
+    assert best_window(night, [5.0] * 8) is None                             # дневных часов нет
+
+
+def test_forecast_and_bot_agree_on_best_window():
+    from airai import advice, forecast, notify
+    assert forecast.best_window is advice.best_window                         # одна реализация
+    times = _hours("2026-12-05T13:00", 72)
+    pm = [30.0 + (i % 24) for i in range(72)]
+    fc = {"times": times, "districts": [{"id": "almaly", "pm25": pm, "now": {"pm25": 30.0}}]}
+    assert notify.best_window(fc, "almaly") == advice.best_window(times, pm)  # бот без best_walk считает так же
+    fc["districts"][0]["best_walk"] = {"from": "X", "to": "Y", "pm25": 1.0}
+    assert notify.best_window(fc, "almaly")["from"] == "X"                    # а с best_walk берёт готовое
+
+
+def test_bot_module_does_not_need_numpy():
+    import subprocess
+    code = "import sys; import airai.notify; print('numpy' in sys.modules, 'catboost' in sys.modules)"
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
+                         cwd=Path(__file__).resolve().parents[1], check=True).stdout.split()
+    assert out == ["False", "False"]                  # бот в Actions ставит только cryptography

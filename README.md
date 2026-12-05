@@ -362,6 +362,7 @@ airai/            ядро: источники данных, признаки, �
   intervals.py    интервал 80% и риск смога (MultiQuantile + конформная калибровка)
   modeling.py     цель обучения (Tweedie) и перевод выхода модели в мкг/м³
   sensors.py      EPA-коррекция показаний AirGradient
+  advice.py       «лучшее время на улице» — одна реализация для прогноза и бота
   notify.py       Telegram-уведомления: эпизоды смога, антиспам, тексты, зашифрованные подписки
   telegram.py     минимальный клиент Telegram Bot API
 api/main.py       FastAPI

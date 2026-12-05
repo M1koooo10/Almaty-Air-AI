@@ -20,6 +20,7 @@ import json
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from . import advice
 from .config import DISTRICTS
 
 ALERT_P = 0.5            # порог вероятности смога для уведомления
@@ -141,20 +142,13 @@ def episode(fc: dict, district: str, window_h: int = ALERT_WINDOW_H, p_min: floa
             "p_max": max(p[i] for i in hot)}
 
 
-def best_window(fc: dict, district: str, hours: int = 24, width: int = 2) -> dict | None:
-    """Самое чистое двухчасовое окно днём (07–21 ч) в ближайшие сутки."""
+def best_window(fc: dict, district: str) -> dict | None:
+    """Лучшее время на улице в ближайшие сутки: готовое поле best_walk прогноза, а если его нет —
+    та же функция airai.advice.best_window. Возвращает {"from", "to", "pm25"} или None."""
     d = next((x for x in fc["districts"] if x["id"] == district), None)
     if d is None:
         return None
-    best = None
-    for i in range(min(hours, len(d["pm25"])) - width + 1):
-        h = int(fc["times"][i][11:13])
-        if not 7 <= h <= 21 - width + 1:
-            continue
-        v = sum(d["pm25"][i:i + width]) / width
-        if best is None or v < best["pm"]:
-            best = {"t": fc["times"][i], "pm": v}
-    return best
+    return d.get("best_walk") or advice.best_window(fc["times"], d["pm25"])
 
 
 def decide(sub: dict, ep: dict | None) -> str | None:
@@ -177,7 +171,7 @@ def decide(sub: dict, ep: dict | None) -> str | None:
 def alert_text(fc: dict, district: str, ep: dict, lang: str, site: str | None = None) -> str:
     t = T[lang]
     b = best_window(fc, district)
-    best = t["best"].format(t=fmt_time(b["t"], lang), pm=round(b["pm"])) if b else ""
+    best = t["best"].format(t=fmt_time(b["from"], lang), pm=round(b["pm25"])) if b else ""
     return t["alert"].format(
         d=NAMES[district][lang], start=fmt_time(ep["start"], lang), cat=CAT[category(ep["peak_pm"])][lang],
         pm=round(ep["peak_pm"]), peak=fmt_time(ep["peak_t"], lang), p=round(ep["p_max"] * 100), best=best,
@@ -195,7 +189,7 @@ def now_text(fc: dict, district: str, lang: str, site: str | None = None) -> str
     imax = max(range(len(pm24)), key=lambda i: pm24[i])
     p = max(d.get("p_usg", [0])[:ALERT_WINDOW_H] or [0])
     b = best_window(fc, district)
-    best = t["best"].format(t=fmt_time(b["t"], lang), pm=round(b["pm"])) if b else ""
+    best = t["best"].format(t=fmt_time(b["from"], lang), pm=round(b["pm25"])) if b else ""
     return t["now"].format(
         d=NAMES[district][lang], now=round(d["now"]["pm25"]), cat_now=CAT[category(d["now"]["pm25"])][lang],
         max=round(pm24[imax]), tmax=fmt_time(fc["times"][imax], lang), h=ALERT_WINDOW_H, p=round(p * 100), best=best,

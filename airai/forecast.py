@@ -33,6 +33,7 @@ import pandas as pd
 from catboost import CatBoostRegressor, Pool
 
 from . import blend, intervals, modeling
+from .advice import best_window
 from .aqi import category, pm25_to_aqi
 from .config import DISTRICTS, FORECAST_HOURS, MODELS_DIR, TIMEZONE, WEB_DIR
 from .data_sources import airgradient_almaty, pm25_recent, weather_forecast
@@ -114,19 +115,6 @@ def explain(model: CatBoostRegressor, X: pd.DataFrame) -> tuple[float, list[dict
         out.append({"factor": g, "effect_pct": round((math.exp(s) - 1) * 100, 1)})
     out.sort(key=lambda r: -abs(r["effect_pct"]))
     return base, out
-
-
-def best_window(times: list[str], pm: np.ndarray, start_h: int = 7, end_h: int = 22, width: int = 2) -> dict | None:
-    """Лучшее окно для прогулки в ближайшие 24 ч (в светлое/активное время)."""
-    best = None
-    for i in range(min(24, len(pm)) - width + 1):
-        hh = int(times[i][11:13])
-        if not (start_h <= hh <= end_h - width):
-            continue
-        v = float(pm[i:i + width].mean())
-        if best is None or v < best["pm25"]:
-            best = {"from": times[i], "to": times[i + width - 1], "pm25": round(v, 1)}
-    return best
 
 
 def make_forecast(now: datetime | None = None) -> dict:
