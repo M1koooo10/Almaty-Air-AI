@@ -672,3 +672,21 @@ def test_quality_gate_compares_on_previous_issue_hours():
     prev = {"split": {"test": "2025-09-01 → 2025-09-10"}, "test_overall": {"hybrid": {"mae": 5.0}}}
     g = quality_gate(prev, test, test["y"].to_numpy() + err, overall)
     assert g["checks"][-1]["new"] == 5.0 and g["checks"][-1]["issues_every_h"] == 3  # сравнение — как у прежней модели
+
+
+# ---------- целостность внешних библиотек (SRI, 3.6) ----------
+
+def test_external_scripts_and_styles_have_sri():
+    import re
+    html = (Path(__file__).resolve().parents[1] / "web" / "index.html").read_text("utf-8")
+    tags = re.findall(r"<(?:script|link)\b[^>]*>", html)
+    external = [t for t in tags if re.search(r'(?:src|href)="https?://', t)
+                and ("<script" in t or 'rel="stylesheet"' in t)]
+    checked = 0
+    for t in external:
+        if "fonts.googleapis.com" in t:       # CSS шрифтов Google генерируется под браузер — SRI невозможен
+            continue
+        assert re.search(r'integrity="sha(384|512)-[A-Za-z0-9+/=]{60,}"', t), f"нет хэша целостности: {t[:90]}"
+        assert 'crossorigin="anonymous"' in t, f"без crossorigin браузер не проверит хэш: {t[:90]}"
+        checked += 1
+    assert checked == 3                       # Leaflet CSS, Leaflet JS, Chart.js
