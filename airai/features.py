@@ -106,17 +106,37 @@ def calendar_features(idx: pd.DatetimeIndex) -> pd.DataFrame:
     }, index=idx)
 
 
+# Сколько истории PM2.5 нужно для признаков состояния: окно pm25_7d — 168 ч. Боевой прогноз должен
+# запрашивать не меньше (см. airai/forecast.py), иначе «недельный фон» молча превращается в трёхдневный.
+STATE_HISTORY_H = 168
+
+
+def state_frame(pm: pd.Series) -> pd.DataFrame:
+    """Состояние атмосферы на каждый час почасового ряда PM2.5. ОДНА реализация для обучения и прогноза.
+
+    Окна считаются по времени (ряд приводится к почасовой сетке), а не по позиции: пропуск в данных не
+    сдвигает «6 часов назад» на другой час.
+    """
+    p = pm.sort_index()
+    p = p[~p.index.duplicated()].asfreq("h")
+    return pd.DataFrame({
+        "pm25_now": p,
+        "pm25_24h": p.rolling(24, min_periods=12).mean(),
+        "pm25_7d": p.rolling(STATE_HISTORY_H, min_periods=48).mean(),
+        "pm25_trend_6h": p - p.shift(6),
+        "hour_issue": p.index.hour,
+    }, index=p.index)
+
+
 def state_features(pm: pd.Series, t0: pd.Timestamp) -> dict:
-    """Состояние атмосферы в момент выпуска прогноза t0."""
-    hist = pm.loc[:t0]
-    now = float(hist.iloc[-1])
-    last24 = hist.iloc[-24:]
-    last7d = hist.iloc[-168:]
-    six_ago = hist.iloc[-7] if len(hist) >= 7 else hist.iloc[0]
-    return {
-        "pm25_now": now,
-        "pm25_24h": float(last24.mean()),
-        "pm25_7d": float(last7d.mean()),
-        "pm25_trend_6h": float(now - six_ago),
-        "hour_issue": int(t0.hour),
-    }
+    """Состояние атмосферы в момент выпуска прогноза t0 (та же state_frame, что и при обучении).
+
+    Если источник ещё не выложил последние часы, последнее значение держится до 3 ч — как
+    interpolate(limit=3) в обучающей истории; дальше признаки становятся NaN, а не «молча старыми».
+    """
+    p = pm.loc[:t0].sort_index()
+    p = p[~p.index.duplicated()]
+    if len(p) and p.index[-1] < t0:
+        p = pd.concat([p, pd.Series([np.nan], index=pd.DatetimeIndex([t0]))])
+    row = state_frame(p.asfreq("h").ffill(limit=3)).loc[t0]
+    return {k: (int(v) if k == "hour_issue" else float(v)) for k, v in row.items()}

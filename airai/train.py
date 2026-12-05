@@ -25,7 +25,7 @@ from catboost import CatBoostRegressor, Pool
 from . import blend, intervals, modeling
 from .aqi import category
 from .config import FORECAST_LEAD_DAYS, MODELS_DIR, RAW_DIR, TEST_START as _TEST_START, VAL_START as _VAL_START, WEB_DIR
-from .features import FEATURE_LABELS, FEATURES, WEATHER_FEATURES, calendar_features, weather_features
+from .features import FEATURE_LABELS, FEATURES, WEATHER_FEATURES, calendar_features, state_frame, weather_features
 
 HORIZONS = [1, 2, 3, 4, 6, 8, 10, 12, 15, 18, 21, 24, 30, 36, 42, 48, 54, 60, 66, 72]
 ISSUE_EVERY_H = 3
@@ -65,14 +65,8 @@ def build_dataset(df: pd.DataFrame) -> pd.DataFrame:
     C = calendar_features(df.index)
     X_t = pd.concat([W, C], axis=1)  # признаки «в момент цели»
 
-    state = pd.DataFrame({
-        "pm25_now": p,
-        "pm25_24h": p.rolling(24, min_periods=12).mean(),
-        "pm25_7d": p.rolling(168, min_periods=48).mean(),
-        "pm25_trend_6h": p - p.shift(6),
-        "hour_issue": df.index.hour,
-    }, index=df.index)
-    issue = state[(df.index.hour % ISSUE_EVERY_H == 0)].dropna()
+    state = state_frame(p)  # та же функция, что и в боевом прогнозе (airai/features.py)
+    issue = state[(state.index.hour % ISSUE_EVERY_H == 0)].dropna()
 
     parts = []
     for h in HORIZONS:

@@ -588,3 +588,65 @@ def test_bot_module_does_not_need_numpy():
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
                          cwd=Path(__file__).resolve().parents[1], check=True).stdout.split()
     assert out == ["False", "False"]                  # бот в Actions ставит только cryptography
+
+
+# ---------- совпадение признаков при обучении и в боевом прогнозе (3.4) ----------
+
+def _synthetic_history(days=14, seed=11):
+    """Почасовая история со всеми колонками, которые читает обучение: погода, инверсия, PM2.5 с суточным ходом."""
+    idx = pd.date_range("2025-12-01", periods=24 * days, freq="h")
+    rng = np.random.default_rng(seed)
+    df = pd.DataFrame({v: rng.normal(10, 5, len(idx)) for v in WEATHER_VARS}, index=idx)
+    df["wind_direction_10m"] = rng.uniform(0, 360, len(idx))
+    df["precipitation"] = df["snowfall"] = rng.exponential(0.2, len(idx))
+    df["inversion_dt"] = rng.normal(-1, 3, len(idx))
+    hour = idx.hour.to_numpy()
+    df["pm25"] = 30 + 15 * np.sin(2 * np.pi * hour / 24) + np.cumsum(rng.normal(0, 1, len(idx)))
+    return df
+
+
+def test_train_serve_features_are_identical():
+    from airai.forecast import STATE_HISTORY_DAYS, WEATHER_PAST_DAYS, assemble_features
+    from airai.train import HORIZONS, build_dataset
+    df = _synthetic_history()
+    t0 = df.index[24 * 9]                                     # 00:00, как выпуски при обучении (каждые 3 ч)
+    train_rows = build_dataset(df)
+    train_rows = train_rows[train_rows["t_issue"] == t0]
+    train_rows.index = train_rows["horizon"].to_numpy()
+
+    # ровно то, что получает боевой прогноз: погода за WEATHER_PAST_DAYS до t0 и прогноз на 72 ч вперёд,
+    # фон PM2.5 за STATE_HISTORY_DAYS до t0
+    weather = df.drop(columns="pm25").loc[t0 - pd.Timedelta(WEATHER_PAST_DAYS, unit="D"): t0 + pd.Timedelta(72, unit="h")]
+    pm_hist = df["pm25"].loc[t0 - pd.Timedelta(STATE_HISTORY_DAYS, unit="D"): t0]
+    X = assemble_features(weather, pm_hist, t0, np.arange(1, 73))
+    X.index = np.arange(1, 73)
+
+    assert len(train_rows) == len(HORIZONS)
+    for h in HORIZONS:
+        a, b = train_rows.loc[h, FEATURES].astype(float), X.loc[h, FEATURES].astype(float)
+        mism = [f for f in FEATURES if not np.isclose(a[f], b[f], equal_nan=True)]
+        assert not mism, f"h={h}: признаки расходятся: {mism}"
+
+
+def test_serving_history_covers_weekly_background():
+    from airai.features import STATE_HISTORY_H, state_features
+    from airai.forecast import STATE_HISTORY_DAYS
+    assert STATE_HISTORY_DAYS * 24 >= STATE_HISTORY_H          # прогноз запрашивает не меньше 7 суток фона
+    df = _synthetic_history()
+    t0 = df.index[24 * 9]
+    full = state_features(df["pm25"].loc[t0 - pd.Timedelta(STATE_HISTORY_DAYS, unit="D"): t0], t0)
+    three_days = state_features(df["pm25"].loc[t0 - pd.Timedelta(3, unit="D"): t0], t0)
+    expected = df["pm25"].loc[t0 - pd.Timedelta(167, unit="h"): t0].mean()
+    assert full["pm25_7d"] == pytest.approx(expected)              # недельный фон — правда за неделю
+    assert three_days["pm25_7d"] != pytest.approx(expected)        # так было раньше: 3 дня вместо 7
+
+
+def test_state_trend_uses_time_not_position():
+    from airai.features import state_features
+    idx = pd.date_range("2025-12-01", periods=30, freq="h")
+    pm = pd.Series(np.arange(30, dtype=float), index=idx)
+    t0 = idx[-1]
+    gappy = pm.drop(idx[-4])                                       # пропуск за 3 ч до t0
+    assert state_features(gappy, t0)["pm25_trend_6h"] == 6.0       # «6 часов назад» — по времени, как при обучении
+    late = pm.loc[: idx[-3]]                                       # источник ещё не выложил 2 последних часа
+    assert state_features(late, t0)["pm25_now"] == pm[idx[-3]]     # держим последнее значение до 3 ч

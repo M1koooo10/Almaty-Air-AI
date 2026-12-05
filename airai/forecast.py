@@ -37,7 +37,7 @@ from .advice import best_window
 from .aqi import category, pm25_to_aqi
 from .config import DISTRICTS, FORECAST_HOURS, MODELS_DIR, TIMEZONE, WEB_DIR
 from .data_sources import airgradient_almaty, pm25_recent, weather_forecast
-from .features import FEATURES, calendar_features, state_features, weather_features
+from .features import FEATURES, STATE_HISTORY_H, calendar_features, state_features, weather_features
 from .geo import district_of
 from .sensors import CORRECTION_NAME, correct_sensors
 
@@ -117,6 +117,25 @@ def explain(model: CatBoostRegressor, X: pd.DataFrame) -> tuple[float, list[dict
     return base, out
 
 
+# История фона PM2.5 для признаков состояния: окно pm25_7d — 168 ч, плюс запас на пропуски.
+# Раньше запрашивалось 3 дня, и «недельный фон» на сайте на деле был трёхдневным (тест test_train_serve_*).
+STATE_HISTORY_DAYS = STATE_HISTORY_H // 24 + 1
+WEATHER_PAST_DAYS = 3  # для погодных окон хватает 24 ч, берём с запасом
+
+
+def assemble_features(w: pd.DataFrame, pm_hist: pd.Series, t0: pd.Timestamp, horizons) -> pd.DataFrame:
+    """Признаки модели для прогноза из момента t0 — те же функции, что и в airai/train.py.
+
+    w — почасовая погода района (прошлые дни + прогноз), pm_hist — фон PM2.5 до t0 включительно.
+    """
+    target_times = pd.DatetimeIndex([t0 + pd.Timedelta(int(h), unit="h") for h in horizons])
+    X = pd.concat([weather_features(w).reindex(target_times), calendar_features(target_times)], axis=1)
+    for k, v in state_features(pm_hist, t0).items():
+        X[k] = v
+    X["horizon"] = np.asarray(horizons)
+    return X[FEATURES]
+
+
 def make_forecast(now: datetime | None = None) -> dict:
     tz = ZoneInfo(TIMEZONE)
     now = now or datetime.now(tz)
@@ -127,11 +146,11 @@ def make_forecast(now: datetime | None = None) -> dict:
 
     # 1. Погода для 8 районов + центр
     points = [(d["lat"], d["lon"]) for d in DISTRICTS]
-    weather = weather_forecast(points, past_days=3, days=4)
+    weather = weather_forecast(points, past_days=WEATHER_PAST_DAYS, days=4)
 
     # 2. Фон PM2.5 (CAMS)
     try:
-        cams = pm25_recent(*CITY, past_days=3)["pm25"].interpolate(limit=3)
+        cams = pm25_recent(*CITY, past_days=STATE_HISTORY_DAYS)["pm25"].interpolate(limit=3)
         cams_hist = cams.loc[:t0].dropna()
         cams_ok = len(cams_hist) >= 24
     except Exception:
@@ -163,13 +182,7 @@ def make_forecast(now: datetime | None = None) -> dict:
     districts_out = []
     all_series = []
     for d, w in zip(DISTRICTS, weather):
-        W = weather_features(w).reindex(target_times)
-        C = calendar_features(target_times)
-        X = pd.concat([W, C], axis=1)
-        for k, v in state.items():
-            X[k] = v
-        X["horizon"] = horizons
-        X = X[FEATURES]
+        X = assemble_features(w, cams_hist, t0, horizons)
         base_pred = blend.apply(horizons, state["pm25_now"], modeling.predict(model, X), weights)
 
         ratio, level_now, n_sens = district_ratio(sensors, d["id"], city_median, cams_now)
@@ -219,9 +232,9 @@ def make_forecast(now: datetime | None = None) -> dict:
                 "blh": _r(cur.get("boundary_layer_height"), 0), "cloud": _r(cur.get("cloud_cover"), 0),
             },
             "weather_hourly": {
-                "temp": [_r(v) for v in W["temperature_2m"]],
-                "wind": [_r(v) for v in W["wind_speed_10m"]],
-                "blh": [_r(v, 0) for v in W["boundary_layer_height"]],
+                "temp": [_r(v) for v in X["temperature_2m"]],
+                "wind": [_r(v) for v in X["wind_speed_10m"]],
+                "blh": [_r(v, 0) for v in X["boundary_layer_height"]],
             },
             "daily": daily,
             "peak": {"t": times[int(np.argmax(pm))], "pm25": _r(pm.max()), "aqi": pm25_to_aqi(pm.max())},
