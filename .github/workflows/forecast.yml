@@ -1,4 +1,4 @@
-# Каждые 3 часа пересчитывает прогноз и публикует сайт на GitHub Pages.
+# Каждые 3 часа пересчитывает прогноз, архивирует его в ветку `data` и публикует сайт на GitHub Pages.
 # Один раз включите: Settings → Pages → Source: GitHub Actions.
 name: Forecast & deploy site
 
@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write   # пуш архива в ветку data
   pages: write
   id-token: write
 
@@ -35,6 +35,25 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: web
+
+      # Архив прогнозов и снимков датчиков: из него потом считается ошибка прогноза
+      # относительно реальных датчиков и подбираются константы поправки (airai/archive.py).
+      # Сбой архивации не должен мешать публикации сайта.
+      - name: Archive forecast to the data branch
+        continue-on-error: true
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          if git fetch --depth=1 origin data:data; then
+            git worktree add archive data
+          else
+            git worktree add --orphan -b data archive
+          fi
+          python scripts/archive_forecast.py archive
+          cd archive
+          git add -A
+          git commit -q -m "Forecast $(date -u +%Y-%m-%dT%H:%MZ)" || { echo "no changes"; exit 0; }
+          git push origin data
 
   deploy:
     needs: build

@@ -101,3 +101,84 @@ def test_model_predicts_more_pollution_in_calm_frosty_winter():
     X = pd.DataFrame([calm, windy])[FEATURES]
     p_calm, p_windy = np.expm1(m.predict(X))
     assert p_calm > p_windy
+
+
+# ---------- архив прогнозов и сверка с датчиками (airai/archive.py) ----------
+
+def _fake_forecast(issue: str, sensors_pm: float, fc_pm: float, model_pm: float, ratio: float = 1.0) -> dict:
+    from datetime import datetime, timedelta, timezone
+    gen = datetime.fromisoformat(issue).replace(tzinfo=timezone(timedelta(hours=5))) + timedelta(minutes=20)
+    ts = gen.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+    return {
+        "issue_time": issue, "generated_at": gen.isoformat(timespec="minutes"),
+        "city": {"cams_now": 10.0, "cams_ok": True, "sensors_total": 4, "sensors_listed": 4},
+        "method": {},
+        "districts": [{"id": "almaly", "now": {"pm25": sensors_pm, "sensors": 3, "source": "sensors"},
+                       "sensor_ratio": ratio, "pm25": [fc_pm] * 72, "model_only": [model_pm] * 72}],
+        "sensors": [{"id": i, "lat": 43.25, "lon": 76.9, "pm25": sensors_pm, "district": "almaly", "timestamp": ts}
+                    for i in range(3)] + [{"id": 9, "lat": 0, "lon": 0, "pm25": 999.0, "district": None, "timestamp": ts}],
+    }
+
+
+def test_archive_roundtrip_and_verification(tmp_path):
+    from airai import archive
+    # три выпуска через 3 ч: датчики показывают 20, прогноз 25, модель без поправки 15
+    for hh in ("00", "03", "06"):
+        archive.save_record(tmp_path, _fake_forecast(f"2026-12-01T{hh}:00", 20.0, 25.0, 15.0))
+    recs = archive.load_records(tmp_path)
+    assert [r["issue_time"] for r in recs] == ["2026-12-01T00:00", "2026-12-01T03:00", "2026-12-01T06:00"]
+    assert archive.observations(recs[0]) == {"almaly": {"pm25": 20.0, "n": 3}}  # датчик вне районов не считается
+    rep = archive.verify(recs, (0.35, 18.0))
+    assert rep["pairs"] == 3  # 00→03, 00→06, 03→06
+    assert rep["overall"] == {"forecast": 5.0, "model_only": 5.0, "persistence": 0.0}
+    assert rep["decay_fitted"] is None  # мало пар для подбора констант
+
+
+def test_archive_ignores_stale_sensors_and_is_deterministic(tmp_path):
+    from airai import archive
+    fc = _fake_forecast("2026-12-01T00:00", 20.0, 25.0, 15.0)
+    for s in fc["sensors"]:
+        s["timestamp"] = "2026-11-30T00:00:00.000Z"  # сутки назад — «зависший» датчик
+    assert archive.observations(archive.make_record(fc)) == {}
+    p1 = archive.save_record(tmp_path, fc).read_bytes()
+    p2 = archive.save_record(tmp_path, fc).read_bytes()
+    assert p1 == p2  # повторный запуск не создаёт изменений в ветке data
+
+
+def test_decay_fit_recovers_true_constants():
+    from airai import archive
+    rng = np.random.default_rng(2)
+    n = 2000
+    h = rng.integers(1, 73, n).astype(float)
+    ratio = rng.uniform(0.5, 2.5, n)
+    model_only = rng.uniform(5, 60, n)
+    obs = archive.corrected(model_only, ratio, h, 0.6, 12)
+    fit = archive.fit_decay({"h": h, "ratio": ratio, "model_only": model_only, "obs": obs})
+    assert fit["floor"] == pytest.approx(0.6) and fit["tau_h"] == 12 and fit["mae"] == 0
+
+
+# ---------- честная проверка и контроль качества (airai/train.py) ----------
+
+def test_lead_day_is_never_shorter_than_horizon():
+    from airai.train import lead_day
+    h = np.array([1, 23, 24, 25, 48, 49, 72])
+    assert list(lead_day(h)) == [1, 1, 1, 2, 2, 3, 3]
+    assert all(24 * lead_day(h) >= np.minimum(h, 72))
+
+
+def _gate_inputs(new_err: float):
+    test = pd.DataFrame({"t_target": pd.date_range("2025-09-01", periods=100, freq="D"), "y": np.full(100, 10.0)})
+    hybrid = test["y"].to_numpy() + new_err
+    overall = {"hybrid": {"mae": new_err}, "persistence": {"mae": 9.0}, "climatology": {"mae": 7.0}}
+    return test, hybrid, overall
+
+
+def test_quality_gate():
+    from airai.train import quality_gate
+    prev = {"version": "old", "split": {"test": "2025-09-01 → 2025-10-31"}, "test_overall": {"hybrid": {"mae": 5.0}}}
+    assert quality_gate(prev, *_gate_inputs(5.1))["passed"]          # +2% — в пределах допуска
+    g = quality_gate(prev, *_gate_inputs(5.5))                         # +10% — регрессия
+    assert not g["passed"] and g["checks"][-1]["window"] == "2025-09-01 → 2025-10-31"
+    assert not quality_gate(None, *_gate_inputs(8.0))["passed"]       # хуже климатологии
+    other = {**prev, "split": {"test": "2024-01-01 → 2024-06-01"}}
+    assert quality_gate(other, *_gate_inputs(5.5))["passed"]          # другое окно — не сравниваем

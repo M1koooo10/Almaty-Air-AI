@@ -79,6 +79,38 @@ def pm25_history(lat: float, lon: float, start: date, end: date) -> pd.DataFrame
     return pd.concat(parts).sort_index().rename(columns={"pm2_5": "pm25"})
 
 
+PREVIOUS_RUNS_URL = "https://previous-runs-api.open-meteo.com/v1/forecast"
+HIST_FORECAST_URL = "https://historical-forecast-api.open-meteo.com/v1/forecast"
+# Previous Runs API: суффикс _previous_dayN — прогноз, выпущенный за N суток до целевого часа
+# (заблаговременность 24·N … 24·N+23 ч). Высоты слоя перемешивания там нет — её берём
+# из Historical Forecast API (короткая заблаговременность, но та же прогностическая модель).
+NO_PREVIOUS_RUNS = {"boundary_layer_height"}
+
+
+def weather_forecast_archive(lat: float, lon: float, start: date, end: date, lead_day: int) -> pd.DataFrame:
+    """Архивный прогноз погоды с заблаговременностью lead_day суток (0 = ближайший прогон).
+
+    Нужен, чтобы проверить модель на той погоде, которую она получает в боевом режиме,
+    а не на реанализе ERA5 («идеально известной» погоде).
+    """
+    suffix = f"_previous_day{lead_day}" if lead_day else ""
+    main_vars = [v for v in WEATHER_VARS if v not in NO_PREVIOUS_RUNS]
+    parts = []
+    for a, b in _chunks(start, end, days=120):
+        p = _get_json(PREVIOUS_RUNS_URL, {
+            "latitude": lat, "longitude": lon, "start_date": a.isoformat(), "end_date": b.isoformat(),
+            "hourly": ",".join(v + suffix for v in main_vars), "timezone": TIMEZONE,
+        })
+        df = _hourly_frame(p)
+        df.columns = [c.removesuffix(suffix) if suffix else c for c in df.columns]
+        q = _get_json(HIST_FORECAST_URL, {
+            "latitude": lat, "longitude": lon, "start_date": a.isoformat(), "end_date": b.isoformat(),
+            "hourly": ",".join(NO_PREVIOUS_RUNS), "timezone": TIMEZONE,
+        })
+        parts.append(df.join(_hourly_frame(q)))
+    return pd.concat(parts).sort_index()[WEATHER_VARS]
+
+
 def weather_forecast(points: list[tuple[float, float]], past_days: int = 3, days: int = 4) -> list[pd.DataFrame]:
     """Прогноз погоды для нескольких точек одним запросом (+ прошедшие дни для скользящих окон)."""
     p = _get_json(FORECAST_URL, {
@@ -123,6 +155,7 @@ def airgradient_almaty() -> tuple[list[dict], int]:
             "lat": round(float(lat), 5),
             "lon": round(float(lon), 5),
             "pm25": float(pm),
+            "pm10": r.get("pm10"),
             "rh": r.get("rhum"),
             "temp": r.get("atmp"),
             "timestamp": r.get("timestamp"),

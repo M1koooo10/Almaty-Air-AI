@@ -1,7 +1,7 @@
 {
  "model": "CatBoostRegressor",
- "version": "2026.12.03",
- "trained_at": "2026-12-03T19:22:27",
+ "version": "2026.12.05",
+ "trained_at": "2026-12-05T14:18:31",
  "data_period": [
   "2022-08-01",
   "2026-11-27"
@@ -310,6 +310,303 @@
    "climatology": 6.83
   }
  ],
+ "test_forecast_weather": {
+  "source": "Open-Meteo Previous Runs API (best_match), заблаговременность ⌈h/24⌉ сут; высота слоя перемешивания — Historical Forecast API (короткая заблаговременность)",
+  "coverage": 1.0,
+  "overall": {
+   "hybrid": {
+    "mae": 5.68,
+    "rmse": 7.82,
+    "r2": 0.598,
+    "aqi_category_accuracy": 0.83,
+    "aqi_category_macro_f1": 0.481,
+    "n": 72305
+   },
+   "catboost": {
+    "mae": 5.81,
+    "rmse": 7.93,
+    "r2": 0.586,
+    "aqi_category_accuracy": 0.827,
+    "aqi_category_macro_f1": 0.459,
+    "n": 72305
+   },
+   "hybrid_ideal_weather": {
+    "mae": 5.62,
+    "rmse": 7.79,
+    "r2": 0.601,
+    "aqi_category_accuracy": 0.831,
+    "aqi_category_macro_f1": 0.469,
+    "n": 72305
+   },
+   "persistence": {
+    "mae": 9.02,
+    "rmse": 12.68,
+    "r2": -0.057,
+    "aqi_category_accuracy": 0.713,
+    "aqi_category_macro_f1": 0.399,
+    "n": 72305
+   },
+   "climatology": {
+    "mae": 6.83,
+    "rmse": 9.34,
+    "r2": 0.427,
+    "aqi_category_accuracy": 0.8,
+    "aqi_category_macro_f1": 0.34,
+    "n": 72305
+   }
+  },
+  "winter": {
+   "hybrid": {
+    "mae": 7.6,
+    "rmse": 9.98,
+    "r2": 0.507,
+    "aqi_category_accuracy": 0.748,
+    "aqi_category_macro_f1": 0.495,
+    "n": 23520
+   },
+   "catboost": {
+    "mae": 7.72,
+    "rmse": 10.1,
+    "r2": 0.495,
+    "aqi_category_accuracy": 0.746,
+    "aqi_category_macro_f1": 0.477,
+    "n": 23520
+   },
+   "hybrid_ideal_weather": {
+    "mae": 7.42,
+    "rmse": 9.9,
+    "r2": 0.515,
+    "aqi_category_accuracy": 0.754,
+    "aqi_category_macro_f1": 0.488,
+    "n": 23520
+   },
+   "persistence": {
+    "mae": 13.53,
+    "rmse": 17.53,
+    "r2": -0.521,
+    "aqi_category_accuracy": 0.543,
+    "aqi_category_macro_f1": 0.353,
+    "n": 23520
+   },
+   "climatology": {
+    "mae": 9.04,
+    "rmse": 11.75,
+    "r2": 0.317,
+    "aqi_category_accuracy": 0.664,
+    "aqi_category_macro_f1": 0.323,
+    "n": 23520
+   }
+  },
+  "by_horizon": [
+   {
+    "h": 1,
+    "lead_day": 1,
+    "hybrid": 2.48,
+    "catboost": 4.27,
+    "hybrid_ideal_weather": 2.45,
+    "persistence": 2.64,
+    "climatology": 6.87
+   },
+   {
+    "h": 2,
+    "lead_day": 1,
+    "hybrid": 4.3,
+    "catboost": 4.87,
+    "hybrid_ideal_weather": 4.23,
+    "persistence": 5.17,
+    "climatology": 6.9
+   },
+   {
+    "h": 3,
+    "lead_day": 1,
+    "hybrid": 4.76,
+    "catboost": 5.05,
+    "hybrid_ideal_weather": 4.68,
+    "persistence": 6.46,
+    "climatology": 6.81
+   },
+   {
+    "h": 4,
+    "lead_day": 1,
+    "hybrid": 5.29,
+    "catboost": 5.38,
+    "hybrid_ideal_weather": 5.23,
+    "persistence": 7.75,
+    "climatology": 6.87
+   },
+   {
+    "h": 6,
+    "lead_day": 1,
+    "hybrid": 5.62,
+    "catboost": 5.64,
+    "hybrid_ideal_weather": 5.56,
+    "persistence": 9.42,
+    "climatology": 6.81
+   },
+   {
+    "h": 8,
+    "lead_day": 1,
+    "hybrid": 5.89,
+    "catboost": 5.89,
+    "hybrid_ideal_weather": 5.83,
+    "persistence": 9.86,
+    "climatology": 6.9
+   },
+   {
+    "h": 10,
+    "lead_day": 1,
+    "hybrid": 5.94,
+    "catboost": 5.94,
+    "hybrid_ideal_weather": 5.9,
+    "persistence": 9.96,
+    "climatology": 6.87
+   },
+   {
+    "h": 12,
+    "lead_day": 1,
+    "hybrid": 5.94,
+    "catboost": 5.94,
+    "hybrid_ideal_weather": 5.89,
+    "persistence": 9.97,
+    "climatology": 6.82
+   },
+   {
+    "h": 15,
+    "lead_day": 1,
+    "hybrid": 5.99,
+    "catboost": 5.99,
+    "hybrid_ideal_weather": 5.94,
+    "persistence": 10.33,
+    "climatology": 6.82
+   },
+   {
+    "h": 18,
+    "lead_day": 1,
+    "hybrid": 6.01,
+    "catboost": 6.01,
+    "hybrid_ideal_weather": 5.97,
+    "persistence": 10.44,
+    "climatology": 6.82
+   },
+   {
+    "h": 21,
+    "lead_day": 1,
+    "hybrid": 5.99,
+    "catboost": 5.99,
+    "hybrid_ideal_weather": 5.94,
+    "persistence": 8.96,
+    "climatology": 6.82
+   },
+   {
+    "h": 24,
+    "lead_day": 1,
+    "hybrid": 5.96,
+    "catboost": 5.96,
+    "hybrid_ideal_weather": 5.88,
+    "persistence": 7.37,
+    "climatology": 6.82
+   },
+   {
+    "h": 30,
+    "lead_day": 2,
+    "hybrid": 6.14,
+    "catboost": 6.14,
+    "hybrid_ideal_weather": 6.08,
+    "persistence": 10.99,
+    "climatology": 6.82
+   },
+   {
+    "h": 36,
+    "lead_day": 2,
+    "hybrid": 6.18,
+    "catboost": 6.18,
+    "hybrid_ideal_weather": 6.13,
+    "persistence": 10.8,
+    "climatology": 6.82
+   },
+   {
+    "h": 42,
+    "lead_day": 2,
+    "hybrid": 6.18,
+    "catboost": 6.18,
+    "hybrid_ideal_weather": 6.14,
+    "persistence": 11.11,
+    "climatology": 6.82
+   },
+   {
+    "h": 48,
+    "lead_day": 2,
+    "hybrid": 6.1,
+    "catboost": 6.1,
+    "hybrid_ideal_weather": 6.03,
+    "persistence": 8.01,
+    "climatology": 6.82
+   },
+   {
+    "h": 54,
+    "lead_day": 3,
+    "hybrid": 6.2,
+    "catboost": 6.2,
+    "hybrid_ideal_weather": 6.14,
+    "persistence": 11.11,
+    "climatology": 6.82
+   },
+   {
+    "h": 60,
+    "lead_day": 3,
+    "hybrid": 6.21,
+    "catboost": 6.21,
+    "hybrid_ideal_weather": 6.15,
+    "persistence": 10.88,
+    "climatology": 6.82
+   },
+   {
+    "h": 66,
+    "lead_day": 3,
+    "hybrid": 6.2,
+    "catboost": 6.2,
+    "hybrid_ideal_weather": 6.14,
+    "persistence": 11.18,
+    "climatology": 6.82
+   },
+   {
+    "h": 72,
+    "lead_day": 3,
+    "hybrid": 6.17,
+    "catboost": 6.17,
+    "hybrid_ideal_weather": 6.08,
+    "persistence": 8.09,
+    "climatology": 6.83
+   }
+  ]
+ },
+ "quality_gate": {
+  "passed": true,
+  "checks": [
+   {
+    "check": "hybrid_beats_persistence",
+    "passed": true,
+    "new": 5.62,
+    "baseline": 9.02
+   },
+   {
+    "check": "hybrid_beats_climatology",
+    "passed": true,
+    "new": 5.62,
+    "baseline": 6.83
+   },
+   {
+    "check": "no_regression_vs_previous",
+    "passed": true,
+    "window": "2025-09-01 → 2026-11-27",
+    "new": 5.62,
+    "previous": 5.62,
+    "previous_version": "2026.12.03",
+    "max_degradation": 0.03
+   }
+  ],
+  "forced": false
+ },
  "importance": [
   {
    "feature": "hour",
@@ -2178,5 +2475,5 @@
    25.7
   ]
  },
- "train_seconds": 25.2
+ "train_seconds": 75.5
 }

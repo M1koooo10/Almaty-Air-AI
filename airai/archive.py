@@ -1,0 +1,172 @@
+"""Архив выпущенных прогнозов и сверка их с реальными датчиками.
+
+Каждый запуск прогноза (раз в 3 ч) сохраняет компактную запись: прогноз по районам на 72 ч
+(с поправкой датчиков и без неё) и снимок всех датчиков AirGradient в момент выпуска.
+Снимок датчиков в момент t — это «наблюдение» для всех прогнозов, выпущенных раньше
+и покрывающих час t. Так копится то, чего у проекта пока нет: история прогноз ↔ реальность
+по районам. На ней можно:
+
+* честно посчитать ошибку прогноза относительно наземных датчиков, а не CAMS;
+* подобрать по данным константы затухания поправки датчиков (сейчас 0.35 и 18 ч — экспертные).
+
+Записи лежат в отдельной ветке `data` (см. .github/workflows/forecast.yml), чтобы не раздувать main.
+"""
+from __future__ import annotations
+
+import gzip
+import json
+import statistics
+from datetime import datetime, timedelta
+from pathlib import Path
+
+import numpy as np
+
+FORMAT_VERSION = 1
+MIN_OBS_SENSORS = 3            # район участвует в сверке, если в снимке ≥ 3 датчиков
+SENSOR_MAX_AGE = timedelta(hours=2)  # более старые показания (датчик «завис») не считаем наблюдением
+HORIZON_BUCKETS = [(1, 6), (7, 24), (25, 48), (49, 72)]
+FLOOR_GRID = np.round(np.arange(0.0, 1.0001, 0.05), 2)
+TAU_GRID = [3, 6, 9, 12, 18, 24, 36, 48, 72, 1e9]  # 1e9 ≈ поправка не затухает
+MIN_PAIRS_FOR_FIT = 500
+
+
+# ---------- запись ----------
+
+def make_record(fc: dict) -> dict:
+    """Компактная запись архива из forecast.json (без погоды, SHAP и текстов для сайта)."""
+    return {
+        "v": FORMAT_VERSION,
+        "issue_time": fc["issue_time"],
+        "generated_at": fc["generated_at"],
+        "city": {k: fc["city"].get(k) for k in ("cams_now", "cams_ok", "sensors_total", "sensors_listed")},
+        "method": fc.get("method", {}),
+        "districts": {
+            d["id"]: {
+                "now": d["now"]["pm25"], "n": d["now"]["sensors"], "source": d["now"]["source"],
+                "ratio": d["sensor_ratio"], "pm25": d["pm25"], "model_only": d["model_only"],
+            } for d in fc["districts"]
+        },
+        "sensors": fc["sensors"],
+    }
+
+
+def record_path(root: Path, issue_time: str) -> Path:
+    t = datetime.fromisoformat(issue_time)
+    return root / "forecasts" / f"{t:%Y}" / f"{t:%m}" / f"{t:%Y-%m-%dT%H}.json.gz"
+
+
+def save_record(root: Path, fc: dict) -> Path:
+    rec = make_record(fc)
+    path = record_path(root, rec["issue_time"])
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # mtime=0 — одинаковый прогноз даёт побайтно одинаковый файл (нет пустых коммитов)
+    with gzip.GzipFile(path, "wb", mtime=0) as f:
+        f.write(json.dumps(rec, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
+    return path
+
+
+def load_records(root: Path) -> list[dict]:
+    out = []
+    for p in sorted((root / "forecasts").glob("*/*/*.json.gz")):
+        with gzip.open(p, "rt", encoding="utf-8") as f:
+            out.append(json.load(f))
+    return out
+
+
+# ---------- наблюдения ----------
+
+def _parse_ts(ts: str | None) -> datetime | None:
+    if not ts:
+        return None
+    try:
+        return datetime.fromisoformat(ts.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+def observations(rec: dict) -> dict[str, dict]:
+    """Медиана свежих датчиков по районам в момент выпуска записи: {district: {pm25, n}}."""
+    gen = datetime.fromisoformat(rec["generated_at"])
+    by_d: dict[str, list[float]] = {}
+    for s in rec["sensors"]:
+        ts = _parse_ts(s.get("timestamp"))
+        if not s.get("district") or s.get("pm25") is None or ts is None or abs(gen - ts) > SENSOR_MAX_AGE:
+            continue
+        by_d.setdefault(s["district"], []).append(float(s["pm25"]))
+    return {d: {"pm25": statistics.median(v), "n": len(v)} for d, v in by_d.items() if len(v) >= MIN_OBS_SENSORS}
+
+
+# ---------- сверка ----------
+
+def pairs(records: list[dict]) -> dict[str, np.ndarray]:
+    """Все пары «прогноз на час t ↔ наблюдение в час t» по районам."""
+    obs = {r["issue_time"]: observations(r) for r in records}
+    cols = {k: [] for k in ("h", "obs", "forecast", "model_only", "persistence", "ratio")}
+    for r in records:
+        t0 = datetime.fromisoformat(r["issue_time"])
+        for h in range(1, 73):
+            o = obs.get((t0 + timedelta(hours=h)).strftime("%Y-%m-%dT%H:%M"))
+            if not o:
+                continue
+            for d_id, d in r["districts"].items():
+                if d_id not in o or d["pm25"][h - 1] is None or d["model_only"][h - 1] is None:
+                    continue
+                cols["h"].append(h)
+                cols["obs"].append(o[d_id]["pm25"])
+                cols["forecast"].append(d["pm25"][h - 1])
+                cols["model_only"].append(d["model_only"][h - 1])
+                cols["persistence"].append(d["now"])
+                cols["ratio"].append(d["ratio"])
+    return {k: np.asarray(v, dtype=float) for k, v in cols.items()}
+
+
+def corrected(model_only: np.ndarray, ratio: np.ndarray, h: np.ndarray, floor: float, tau: float) -> np.ndarray:
+    """Та же формула, что в airai/forecast.py: k(h) = 1 + (r − 1)·(floor + (1 − floor)·e^(−h/τ))."""
+    k = 1 + (ratio - 1) * (floor + (1 - floor) * np.exp(-h / tau))
+    return np.clip(model_only * k, 0.5, 500)
+
+
+def fit_decay(p: dict[str, np.ndarray]) -> dict:
+    """Подбор floor и τ по минимуму MAE относительно датчиков."""
+    best = None
+    for floor in FLOOR_GRID:
+        for tau in TAU_GRID:
+            mae = float(np.mean(np.abs(corrected(p["model_only"], p["ratio"], p["h"], floor, tau) - p["obs"])))
+            if best is None or mae < best["mae"]:
+                best = {"floor": float(floor), "tau_h": float(tau), "mae": round(mae, 2)}
+    return best
+
+
+def verify(records: list[dict], current_decay: tuple[float, float]) -> dict:
+    p = pairs(records)
+    n = len(p["h"])
+    report: dict = {
+        "generated_at": datetime.now().isoformat(timespec="minutes"),
+        "records": len(records),
+        "period": [records[0]["issue_time"], records[-1]["issue_time"]] if records else None,
+        "pairs": n,
+        "min_obs_sensors": MIN_OBS_SENSORS,
+    }
+    if n == 0:
+        return report
+
+    def mae(key, m):
+        return round(float(np.mean(np.abs(p[key][m] - p["obs"][m]))), 2) if m.any() else None
+
+    methods = ("forecast", "model_only", "persistence")
+    everything = np.ones(n, dtype=bool)
+    report["overall"] = {k: mae(k, everything) for k in methods}
+    report["by_horizon"] = []
+    for lo, hi in HORIZON_BUCKETS:
+        m = (p["h"] >= lo) & (p["h"] <= hi)
+        report["by_horizon"].append({"h": f"{lo}-{hi}", "n": int(m.sum()), **{k: mae(k, m) for k in methods}})
+
+    floor, tau = current_decay
+    cur = float(np.mean(np.abs(corrected(p["model_only"], p["ratio"], p["h"], floor, tau) - p["obs"])))
+    report["decay_current"] = {"floor": floor, "tau_h": tau, "mae": round(cur, 2)}
+    if n >= MIN_PAIRS_FOR_FIT:
+        report["decay_fitted"] = fit_decay(p)
+    else:
+        report["decay_fitted"] = None
+        report["decay_note"] = f"нужно ≥ {MIN_PAIRS_FOR_FIT} пар для подбора, сейчас {n}"
+    return report

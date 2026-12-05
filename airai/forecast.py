@@ -231,7 +231,10 @@ def make_forecast(now: datetime | None = None) -> dict:
                              "min_sensors": MIN_SENSORS},
         },
         "districts": districts_out,
-        "sensors": [{k: s[k] for k in ("id", "name", "lat", "lon", "pm25", "district", "timestamp")} for s in sensors],
+        # pm10, rh, temp сайту не нужны, но сохраняются в архиве (scripts/archive_forecast.py):
+        # по ним потом можно подобрать поправку недорогих датчиков на влажность.
+        "sensors": [{k: s.get(k) for k in ("id", "name", "lat", "lon", "pm25", "pm10", "rh", "temp", "district", "timestamp")}
+                    for s in sensors],
         "sources": {
             "weather": "Open-Meteo Forecast API",
             "background": "Open-Meteo Air Quality API (CAMS)",

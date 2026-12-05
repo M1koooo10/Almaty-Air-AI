@@ -11,9 +11,12 @@
 """
 from __future__ import annotations
 
+import argparse
 import json
+import os
+import sys
 import time
-from datetime import datetime
+from datetime import date, datetime
 
 import numpy as np
 import pandas as pd
@@ -21,13 +24,13 @@ from catboost import CatBoostRegressor, Pool
 
 from . import blend
 from .aqi import category
-from .config import MODELS_DIR, RAW_DIR, WEB_DIR
-from .features import FEATURE_LABELS, FEATURES, calendar_features, weather_features
+from .config import FORECAST_LEAD_DAYS, MODELS_DIR, RAW_DIR, TEST_START as _TEST_START, VAL_START as _VAL_START, WEB_DIR
+from .features import FEATURE_LABELS, FEATURES, WEATHER_FEATURES, calendar_features, weather_features
 
 HORIZONS = [1, 2, 3, 4, 6, 8, 10, 12, 15, 18, 21, 24, 30, 36, 42, 48, 54, 60, 66, 72]
 ISSUE_EVERY_H = 3
-VAL_START = pd.Timestamp("2025-01-01")
-TEST_START = pd.Timestamp("2025-09-01")
+VAL_START = pd.Timestamp(_VAL_START)
+TEST_START = pd.Timestamp(_TEST_START)
 GAP = pd.Timedelta(hours=72)  # зазор между выборками, чтобы цели не пересекались
 
 PARAMS = dict(
@@ -41,6 +44,10 @@ PARAMS = dict(
     verbose=250,
     allow_writing_files=False,
 )
+
+# Контроль качества при переобучении: новая модель не публикуется, если на том же тестовом окне
+# её MAE хуже прежней более чем на MAX_DEGRADATION или она не лучше простых базовых методов.
+MAX_DEGRADATION = 0.03
 
 
 def load_history() -> pd.DataFrame:
@@ -117,8 +124,129 @@ def macro_f1(true: list, pred: list) -> float:
     return float(np.mean(f1s))
 
 
-def main() -> None:
+def lead_day(horizon) -> np.ndarray:
+    """Какой архивный прогноз погоды брать для горизонта h: выпущенный не позже чем за h часов.
+
+    Прогноз «за N суток» имеет заблаговременность 24·N … 24·N+23 ч, поэтому N = ⌈h/24⌉
+    гарантирует заблаговременность ≥ h (оценка с запасом, а не в пользу модели).
+    """
+    return np.minimum(np.ceil(np.asarray(horizon) / 24).astype(int), FORECAST_LEAD_DAYS)
+
+
+def forecast_weather_eval(test: pd.DataFrame, model: CatBoostRegressor, weights: dict, clim: np.ndarray) -> dict | None:
+    """Проверка на ПРОГНОЗНОЙ погоде — той, что модель получает в боевом режиме.
+
+    Основные метрики считаются с погодой «как она случилась» (реанализ/анализ), то есть
+    в предположении идеального прогноза погоды. Здесь погодные признаки целевого часа заменяются
+    признаками из архивного прогноза Open-Meteo, выпущенного за ⌈h/24⌉ суток до цели.
+    """
+    path = RAW_DIR / "forecast_weather.csv.gz"
+    if not path.exists():
+        print("нет", path, "— проверка на прогнозной погоде пропущена (scripts/fetch_history.py)")
+        return None
+    fw = pd.read_csv(path, parse_dates=["time"], index_col="time")
+    fw = fw[~fw.index.duplicated()].asfreq("h")
+    X = test[FEATURES].copy()
+    lead = lead_day(test["horizon"].to_numpy())
+    for n in range(1, FORECAST_LEAD_DAYS + 1):
+        cols = [c for c in fw.columns if c.endswith(f"__d{n}")]
+        W = weather_features(fw[cols].rename(columns=lambda c: c.split("__")[0]))
+        m = lead == n
+        X.loc[m, WEATHER_FEATURES] = W.reindex(test.loc[m, "t_target"]).to_numpy()
+    ok = X[WEATHER_FEATURES].notna().all(axis=1).to_numpy()
+    if ok.mean() < 0.8:
+        print(f"прогнозная погода покрывает только {ok.mean():.0%} теста — проверка пропущена")
+        return None
+
+    sub = test[ok]
+    y = sub["y"].to_numpy()
+    h = sub["horizon"].to_numpy()
+    pers = sub["pm25_now"].to_numpy()
+    pred_fw = np.expm1(model.predict(X[ok]))
+    pred_ideal = np.expm1(model.predict(sub[FEATURES]))
+    methods = {
+        "hybrid": blend.apply(h, pers, pred_fw, weights),
+        "catboost": pred_fw,
+        "hybrid_ideal_weather": blend.apply(h, pers, pred_ideal, weights),
+        "persistence": pers,
+        "climatology": clim[ok],
+    }
+    winter = sub["t_target"].dt.month.isin([11, 12, 1, 2]).to_numpy()
+    by_h = []
+    for hh in HORIZONS:
+        m = h == hh
+        by_h.append({"h": hh, "lead_day": int(lead_day(hh)),
+                     **{k: round(float(np.mean(np.abs(v[m] - y[m]))), 2) for k, v in methods.items()}})
+    return {
+        "source": "Open-Meteo Previous Runs API (best_match), заблаговременность ⌈h/24⌉ сут; "
+                  "высота слоя перемешивания — Historical Forecast API (короткая заблаговременность)",
+        "coverage": round(float(ok.mean()), 3),
+        "overall": {k: metrics(y, v) for k, v in methods.items()},
+        "winter": {k: metrics(y[winter], v[winter]) for k, v in methods.items()},
+        "by_horizon": by_h,
+    }
+
+
+def _window_end(split_text: str) -> date:
+    return date.fromisoformat(split_text.split("→")[-1].strip())
+
+
+def quality_gate(prev: dict | None, test: pd.DataFrame, hybrid: np.ndarray, overall: dict) -> dict:
+    """Решает, можно ли заменить опубликованную модель новой."""
+    checks = []
+    for base in ("persistence", "climatology"):
+        checks.append({
+            "check": f"hybrid_beats_{base}",
+            "passed": overall["hybrid"]["mae"] < overall[base]["mae"],
+            "new": overall["hybrid"]["mae"], "baseline": overall[base]["mae"],
+        })
+    if prev is not None:
+        try:
+            prev_start = date.fromisoformat(prev["split"]["test"].split("→")[0].strip())
+            prev_end = _window_end(prev["split"]["test"])
+            prev_mae = float(prev["test_overall"]["hybrid"]["mae"])
+        except (KeyError, ValueError):
+            prev_start = None
+        if prev_start is None or prev_start != test["t_target"].min().date():
+            checks.append({"check": "no_regression_vs_previous", "passed": True,
+                           "note": "тестовое окно прежней модели другое — сравнение пропущено"})
+        else:
+            m = (test["t_target"].dt.date <= prev_end).to_numpy()
+            new_mae = round(float(np.mean(np.abs(hybrid[m] - test["y"].to_numpy()[m]))), 2)
+            checks.append({
+                "check": "no_regression_vs_previous",
+                "passed": new_mae <= prev_mae * (1 + MAX_DEGRADATION),
+                "window": f"{prev_start} → {prev_end}", "new": new_mae, "previous": prev_mae,
+                "previous_version": prev.get("version"), "max_degradation": MAX_DEGRADATION,
+            })
+    return {"passed": all(c["passed"] for c in checks), "checks": checks}
+
+
+def _step_summary(gate: dict, fw_eval: dict | None) -> None:
+    """В GitHub Actions — короткий отчёт на странице запуска (виден и при провале контроля)."""
+    path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if not path:
+        return
+    lines = [f"### Контроль качества: {'пройден ✅' if gate['passed'] else 'НЕ пройден ❌'}", "",
+             "| Проверка | Итог | Детали |", "|---|---|---|"]
+    for c in gate["checks"]:
+        details = ", ".join(f"{k}={v}" for k, v in c.items() if k not in ("check", "passed"))
+        lines.append(f"| {c['check']} | {'✅' if c['passed'] else '❌'} | {details} |")
+    if fw_eval:
+        o = fw_eval["overall"]
+        lines += ["", f"MAE гибрида на прогнозной погоде: **{o['hybrid']['mae']}** "
+                      f"(при идеально известной погоде {o['hybrid_ideal_weather']['mae']})"]
+    with open(path, "a", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+
+
+def main(argv: list[str] | None = None) -> None:
+    ap = argparse.ArgumentParser(description="Обучение модели PM2.5")
+    ap.add_argument("--force", action="store_true", help="сохранить модель, даже если контроль качества не пройден")
+    args = ap.parse_args(argv)
     t_start = time.time()
+    metrics_path = MODELS_DIR / "metrics.json"
+    prev = json.loads(metrics_path.read_text("utf-8")) if metrics_path.exists() else None
     df = load_history()
     data = build_dataset(df)
     train, val, test = split(data)
@@ -167,6 +295,23 @@ def main() -> None:
         "persistence": ex["pm25_now"].round(1).tolist(),
     }
 
+    # --- Честная проверка: погода из прогноза, а не «как случилась» ---
+    fw_eval = forecast_weather_eval(test, model, weights, clim)
+    if fw_eval:
+        print("на прогнозной погоде:", {k: v["mae"] for k, v in fw_eval["overall"].items()})
+
+    # --- Контроль качества: не заменяем опубликованную модель худшей ---
+    gate = quality_gate(prev, test, hybrid, overall)
+    print("quality gate:", json.dumps(gate, ensure_ascii=False))
+    _step_summary(gate, fw_eval)
+    if not gate["passed"]:
+        if not args.force:
+            print("Контроль качества НЕ пройден — модель и метрики не сохранены. "
+                  "Чтобы сохранить всё равно: python -m airai.train --force", file=sys.stderr)
+            sys.exit(1)
+        print("Контроль качества не пройден, но указан --force — сохраняем.")
+    gate["forced"] = bool(args.force and not gate["passed"])
+
     # --- Финальная модель на всех данных ---
     final_params = {**PARAMS, "iterations": best_iter, "verbose": 500}
     final = CatBoostRegressor(**final_params)
@@ -209,12 +354,14 @@ def main() -> None:
         "test_overall": overall,
         "test_winter": winter_m,
         "test_by_horizon": by_h,
+        "test_forecast_weather": fw_eval,
+        "quality_gate": gate,
         "importance": importance,
         "example_winter_24h": example,
         "monthly_pm25": {"t": monthly.index.strftime("%Y-%m").tolist(), "pm25": monthly.tolist()},
         "train_seconds": round(time.time() - t_start, 1),
     }
-    (MODELS_DIR / "metrics.json").write_text(json.dumps(report, ensure_ascii=False, indent=1), "utf-8")
+    metrics_path.write_text(json.dumps(report, ensure_ascii=False, indent=1), "utf-8")
     (WEB_DIR / "data").mkdir(parents=True, exist_ok=True)
     (WEB_DIR / "data" / "model.json").write_text(json.dumps(report, ensure_ascii=False), "utf-8")
     print(f"done in {report['train_seconds']} s")

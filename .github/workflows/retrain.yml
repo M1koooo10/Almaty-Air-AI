@@ -1,10 +1,18 @@
 # Раз в месяц докачивает историю и переобучает модель, затем коммитит её в репозиторий.
+# Контроль качества (airai/train.py, quality_gate): если новая модель на прежнем тестовом окне
+# хуже опубликованной более чем на 3% или не лучше базовых методов, обучение завершается с ошибкой,
+# ничего не коммитится, а GitHub присылает уведомление о падении workflow.
 name: Monthly retrain
 
 on:
   schedule:
     - cron: "0 3 1 * *"
   workflow_dispatch:
+    inputs:
+      force:
+        description: "Сохранить модель, даже если контроль качества не пройден"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -20,12 +28,13 @@ jobs:
           cache: pip
       - run: pip install -r requirements.txt
       - run: python scripts/fetch_history.py
-      - run: python -m airai.train
+      - name: Train (with quality gate)
+        run: python -m airai.train ${{ inputs.force && '--force' || '' }}
       - run: python -m pytest -q
       - name: Commit model
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add data/raw/history.csv.gz models/ web/data/model.json
+          git add data/raw/history.csv.gz data/raw/forecast_weather.csv.gz models/ web/data/model.json
           git commit -m "Monthly retrain: $(date +%Y-%m-%d)" || echo "no changes"
           git push

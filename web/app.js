@@ -457,7 +457,17 @@
     const w = m.blend.weights;
     $("p3-d").textContent = t.p3_d(Math.round((w["1"] ?? 0) * 100), Math.round((w["2"] ?? 0) * 100));
     if (state.fc) $("f-text").textContent = t.f_text(spread(0), spread(71));
-    $("eth-1").textContent = t.eth_1(num(m.test_overall.hybrid.mae, 2), num(m.test_winter.hybrid.mae, 2));
+    // Честная ошибка: на прогнозной погоде (если посчитана), а не при «идеально известной» погоде.
+    const fw = m.test_forecast_weather;
+    const honest = fw ? [fw.overall.hybrid.mae, fw.winter.hybrid.mae] : [m.test_overall.hybrid.mae, m.test_winter.hybrid.mae];
+    $("eth-1").textContent = t.eth_1(num(honest[0], 2), num(honest[1], 2));
+    if (fw) {
+      const h72 = fw.by_horizon.find((r) => r.h === 72);
+      $("m-fw").textContent = t.m_fw(num(fw.overall.hybrid_ideal_weather.mae, 2), num(fw.overall.hybrid.mae, 2),
+        num(fw.winter.hybrid_ideal_weather.mae, 2), num(fw.winter.hybrid.mae, 2),
+        num(h72.hybrid_ideal_weather, 2), num(h72.hybrid, 2));
+      $("m-fw").hidden = false;
+    }
 
     $("m-split").innerHTML = ["train", "validation", "test"].map((k) =>
       `<div><dt>${t.m_split[k]}</dt><dd>${m.split[k].replace("→", "–")}</dd></div>`).join("");
