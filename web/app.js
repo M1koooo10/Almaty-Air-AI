@@ -245,11 +245,89 @@
     if (!$("show-sensors").checked) return;
     const t = T();
     state.fc.sensors.forEach((s) => {
-      L.circleMarker([s.lat, s.lon], {
+      const marker = L.circleMarker([s.lat, s.lon], {
         radius: 5, weight: 1.5, color: "#fff", fillColor: colorOf(s.pm25), fillOpacity: 0.95,
       }).bindTooltip(`${esc(s.name)}<br><b>${round(s.pm25)}</b> ${t.unit} · ${t.cat[catOf(s.pm25)]}`)
+        .bindPopup(() => sensorPopupHTML(s, state.history), { className: "sensor-pop", maxWidth: 290, minWidth: 250 })
         .addTo(sensorLayer);
+      // если история ещё не пришла — окно открывается заново, когда она загрузится (карта сдвинется под его размер)
+      marker.on("popupopen", () => {
+        if (state.history !== undefined) return;
+        loadHistory().then(() => { if (marker.isPopupOpen()) { marker.closePopup(); marker.openPopup(); } });
+      });
     });
+    loadHistory();   // датчики на карте включены — историю подгружаем заранее, к первому клику она уже есть
+  }
+
+  // ---------- история датчика за сутки (снимки из архива прогнозов, scripts/archive_forecast.py) ----------
+  const HIST_H = 24;
+  let historyLoad = null;
+  function loadHistory() {
+    historyLoad ||= getJSON("data/sensor_history.json", 10000)
+      .then((h) => { state.history = h; })
+      .catch(() => { state.history = null; });   // файла нет (архив недоступен) — окно скажет, что истории нет
+    return historyLoad;
+  }
+
+  // Время показаний датчиков — UTC; на сайте всё в местном времени Алматы (пояс берём из generated_at).
+  const tzOffsetMs = () => {
+    const m = /([+-])(\d\d):(\d\d)$/.exec(state.fc.generated_at || "");
+    return m ? (m[1] === "-" ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3])) * 60000 : 5 * 3600000;
+  };
+  const localHHMM = (ms) => new Date(ms + tzOffsetMs()).toISOString().slice(11, 16);
+
+  /** Точки [время в мс, PM2.5] за последние HIST_H часов до выпуска прогноза + текущее показание. */
+  function sensorPoints(s, hist) {
+    const end = Date.parse(state.fc.generated_at);
+    const start = end - HIST_H * 3600000;
+    const raw = (hist && hist.sensors && hist.sensors[String(s.id)]) || [];
+    const pts = raw.map(([iso, v]) => [Date.parse(iso), v]).filter(([ms]) => ms >= start && ms <= end + 600000);
+    const nowMs = s.timestamp ? Date.parse(s.timestamp) : NaN;
+    if (s.pm25 != null && nowMs >= start && (!pts.length || nowMs > pts[pts.length - 1][0])) pts.push([nowMs, s.pm25]);
+    return { pts, start, end };
+  }
+
+  function sparkSVG(pts, start, end) {
+    const W = 250, H = 92, L0 = 26, R0 = 6, T0 = 6, B0 = 18;
+    const top = Math.max(...pts.map((p) => p[1]), LIMITS[1]) * 1.12;   // шкала не мельче «умеренно»
+    const x = (ms) => L0 + ((ms - start) / (end - start)) * (W - L0 - R0);
+    const y = (v) => T0 + (1 - v / top) * (H - T0 - B0);
+    // фон — полосы категорий: видно, в какую зону попадало показание
+    let lo = 0;
+    const bands = CATS.map((c, i) => {
+      const hi = i < LIMITS.length ? LIMITS[i] : top;
+      const band = lo < top ? `<rect x="${L0}" width="${W - L0 - R0}" y="${y(Math.min(hi, top)).toFixed(1)}" height="${(y(lo) - y(Math.min(hi, top))).toFixed(1)}" fill="${COLOR[c]}" opacity=".16"/>` : "";
+      lo = hi;
+      return band;
+    }).join("");
+    // разрыв линии там, где снимков не было дольше 4 ч
+    const segs = [];
+    pts.forEach((p, i) => {
+      if (!i || p[0] - pts[i - 1][0] > 4 * 3600000) segs.push([]);
+      segs[segs.length - 1].push(`${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`);
+    });
+    const lines = segs.filter((s) => s.length > 1).map((s) => `<polyline points="${s.join(" ")}"/>`).join("");
+    const dots = pts.map(([ms, v]) => `<circle cx="${x(ms).toFixed(1)}" cy="${y(v).toFixed(1)}" r="3" fill="${colorOf(v)}"><title>${localHHMM(ms)} — ${round(v)}</title></circle>`).join("");
+    const yTicks = [0, Math.round(top / 2), Math.round(top / 1.12)]
+      .map((v) => `<text x="${L0 - 4}" y="${(y(v) + 3).toFixed(1)}" text-anchor="end">${v}</text>`).join("");
+    const xTicks = [start, (start + end) / 2, end]
+      .map((ms, i) => `<text x="${x(ms).toFixed(1)}" y="${H - 4}" text-anchor="${["start", "middle", "end"][i]}">${localHHMM(ms)}</text>`).join("");
+    return `<svg class="spark" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(T().sp_title(HIST_H))}">${bands}<g class="spark-line">${lines}</g>${dots}<g class="spark-ax">${yTicks}${xTicks}</g></svg>`;
+  }
+
+  function sensorPopupHTML(s, hist) {
+    const t = T();
+    const d = s.district ? byId(s.district) : null;
+    let html = `<div class="sp-name">${esc(s.name)}</div>` +
+      `<div class="sp-sub">${d ? esc(districtName(d)) : t.sp_outside}</div>` +
+      `<div class="sp-now"><b style="color:${colorOf(s.pm25)}">${round(s.pm25)}</b> ${t.unit} · ${t.cat[catOf(s.pm25)]}</div>`;
+    if (hist === undefined) return `${html}<p class="sp-note">${t.sp_loading}</p>`;
+    const { pts, start, end } = sensorPoints(s, hist);
+    if (pts.length < 2) return `${html}<p class="sp-note">${t.sp_empty}</p>`;
+    const vals = pts.map((p) => p[1]);
+    html += `<div class="sp-title">${t.sp_title(HIST_H)}</div>${sparkSVG(pts, start, end)}` +
+      `<p class="sp-note">${t.sp_range(round(Math.min(...vals)), round(Math.max(...vals)), pts.length)}</p>`;
+    return html;
   }
 
   // ---------- шкала времени ----------

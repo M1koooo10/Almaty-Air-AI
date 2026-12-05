@@ -268,6 +268,19 @@ h2 { font: 700 clamp(26px, 3.2vw, 38px)/1.15 var(--display); letter-spacing: -.0
 .sensor-dot { border-radius: 50%; border: 1.5px solid #fff; box-shadow: 0 0 0 1px rgba(var(--ink-rgb), .35); }
 .leaflet-tooltip.dist-label { background: none; border: 0; box-shadow: none; font: 600 12px/1.1 var(--text); color: var(--ink); text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff; padding: 0; }
 .leaflet-tooltip.dist-label::before { display: none; }
+/* всплывающее окно датчика: показания за сутки из архива */
+.sensor-pop .leaflet-popup-content-wrapper { border-radius: 12px; box-shadow: 0 8px 24px rgba(var(--ink-rgb), .18); }
+.sensor-pop .leaflet-popup-content { margin: 12px 14px; font: 13px/1.4 var(--text); color: var(--ink); }
+.sp-name { font-weight: 600; font-size: 14px; padding-right: 14px; }
+.sp-sub { color: var(--ink-2); font-size: 12px; }
+.sp-now { margin: 6px 0 8px; color: var(--ink-2); }
+.sp-now b { font: 700 22px/1 var(--display); margin-right: 2px; }
+.sp-title { font-weight: 600; font-size: 12px; margin-bottom: 2px; }
+.spark { display: block; width: 100%; height: auto; }
+.spark-line polyline { fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-linejoin: round; opacity: .7; }
+.spark circle { stroke: #fff; stroke-width: 1; }
+.spark-ax text { font: 10px var(--text); fill: var(--ink-2); }
+.sp-note { margin: 6px 0 0 !important; color: var(--ink-2); font-size: 12px; }
 
 /* ---------- как работает ---------- */
 .how { padding: 72px var(--gutter); }

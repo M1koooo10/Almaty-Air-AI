@@ -7,7 +7,8 @@
 по районам. На ней можно:
 
 * честно посчитать ошибку прогноза относительно наземных датчиков, а не CAMS;
-* подобрать по данным константы затухания поправки датчиков (сейчас 0.35 и 18 ч — экспертные).
+* подобрать по данным константы затухания поправки датчиков (сейчас 0.35 и 18 ч — экспертные);
+* показать на карте сайта историю каждого датчика за сутки (sensor_history → web/data/sensor_history.json).
 
 Записи лежат в отдельной ветке `data` (см. .github/workflows/forecast.yml), чтобы не раздувать main.
 """
@@ -16,7 +17,7 @@ from __future__ import annotations
 import gzip
 import json
 import statistics
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import numpy as np
@@ -31,6 +32,7 @@ HORIZON_BUCKETS = [(1, 6), (7, 24), (25, 48), (49, 72)]
 FLOOR_GRID = np.round(np.arange(0.0, 1.0001, 0.05), 2)
 TAU_GRID = [3, 6, 9, 12, 18, 24, 36, 48, 72, 1e9]  # 1e9 ≈ поправка не затухает
 MIN_PAIRS_FOR_FIT = 500
+HISTORY_HOURS = 24             # сколько показывать на карте по клику на датчик
 
 
 # ---------- запись ----------
@@ -101,6 +103,43 @@ def observations(rec: dict) -> dict[str, dict]:
         pm = epa_pm25(s["pm25"], s["rh"]) if legacy_raw else float(s["pm25"])
         by_d.setdefault(s["district"], []).append(pm)
     return {d: {"pm25": statistics.median(v), "n": len(v)} for d, v in by_d.items() if len(v) >= MIN_OBS_SENSORS}
+
+
+# ---------- история датчиков для карты ----------
+
+def sensor_history(records: list[dict], hours: int = HISTORY_HOURS) -> dict:
+    """Показания каждого датчика за последние hours часов из снимков архива (для всплывающего окна на карте).
+
+    Время точки — время самого показания (timestamp датчика, UTC), а не выпуска прогноза: одно и то же
+    показание из двух соседних снимков попадает один раз, «зависшее» (старше SENSOR_MAX_AGE) — ни разу.
+    """
+    if not records:
+        return {"generated_at": None, "hours": hours, "sensors": {}}
+    end = datetime.fromisoformat(records[-1]["generated_at"])
+    start = end - timedelta(hours=hours)
+    points: dict[str, dict[str, float]] = {}
+    for rec in records:
+        gen = datetime.fromisoformat(rec["generated_at"])
+        if gen < start - SENSOR_MAX_AGE:
+            continue  # старые записи архива — сразу мимо
+        legacy_raw = rec.get("v", 1) < 2
+        for s in rec["sensors"]:
+            ts = _parse_ts(s.get("timestamp"))
+            if s.get("pm25") is None or ts is None or abs(gen - ts) > SENSOR_MAX_AGE or not start <= ts <= end:
+                continue
+            if legacy_raw:
+                if s.get("rh") is None:
+                    continue
+                pm = epa_pm25(s["pm25"], s["rh"])
+            else:
+                pm = float(s["pm25"])
+            key = ts.astimezone(UTC).strftime("%Y-%m-%dT%H:%MZ")
+            points.setdefault(str(s["id"]), {})[key] = round(pm, 1)
+    return {
+        "generated_at": records[-1]["generated_at"],
+        "hours": hours,
+        "sensors": {sid: [[t, v] for t, v in sorted(p.items())] for sid, p in sorted(points.items())},
+    }
 
 
 # ---------- сверка ----------

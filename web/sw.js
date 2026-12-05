@@ -4,14 +4,14 @@
    • страница — сеть, без сети — сохранённая копия (обновление сайта доходит сразу);
    • свои код и стили (?v=N) — кэш: у новой версии новое имя файла, старая не «залипнет»;
    • библиотеки cdnjs (закреплённые версии с SRI) — кэш;
-   • данные (forecast.json, model.json, границы) — сеть, без сети — последняя сохранённая копия;
+   • данные (forecast.json, model.json, границы, sensor_history.json) — сеть, без сети — последняя сохранённая копия;
    • плитки карты — кэш, не больше MAX_TILES (без сети видна уже просмотренная карта города);
    • шрифты — копия из кэша, обновление в фоне;
    • /api/* (локальный FastAPI) — только сеть.
    VERSION и SHELL должны совпадать с index.html — это проверяет тест test_service_worker_precaches_current_assets. */
 "use strict";
 
-const VERSION = "25";
+const VERSION = "27";
 const SHELL_CACHE = `shell-v${VERSION}`;
 const DATA_CACHE = "data";
 const RUNTIME_CACHE = "runtime";

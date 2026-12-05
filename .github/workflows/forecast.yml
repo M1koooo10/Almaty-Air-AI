@@ -38,13 +38,10 @@ jobs:
         env:
           TELEGRAM_BOT_USERNAME: ${{ vars.TELEGRAM_BOT_ENABLED == 'true' && vars.TELEGRAM_BOT_USERNAME || '' }}
         run: python scripts/build_static.py
-      - uses: actions/upload-pages-artifact@v5
-        with:
-          path: web
-
       # Архив прогнозов и снимков датчиков: из него потом считается ошибка прогноза
       # относительно реальных датчиков и подбираются константы поправки (airai/archive.py).
-      # Сбой архивации не должен мешать публикации сайта.
+      # Он же даёт web/data/sensor_history.json — показания датчиков за сутки для карты сайта.
+      # Сбой архивации не должен мешать публикации сайта (тогда на карте просто не будет истории).
       - name: Archive forecast to the data branch
         continue-on-error: true
         env:
@@ -71,6 +68,11 @@ jobs:
             git push "$REMOTE" data && break
             git pull -q --rebase "$REMOTE" data
           done
+
+      # сайт собирается после архива: в него попадает свежая история датчиков
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: web
 
   deploy:
     needs: build

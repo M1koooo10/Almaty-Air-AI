@@ -149,6 +149,28 @@ def test_archive_ignores_stale_sensors_and_is_deterministic(tmp_path):
     assert p1 == p2  # повторный запуск не создаёт изменений в ветке data
 
 
+def test_sensor_history_for_map(tmp_path):
+    """История датчика за сутки: окно 24 ч, одно показание из двух снимков — одна точка, зависшие не берём."""
+    from airai import archive
+    for issue, pm in [("2026-11-29T21:00", 99.0), ("2026-12-01T03:00", 30.0), ("2026-12-01T06:00", 40.0)]:
+        archive.save_record(tmp_path, _fake_forecast(issue, pm, 25.0, 15.0))
+    dup = _fake_forecast("2026-12-01T07:00", 40.0, 25.0, 15.0)
+    for s in dup["sensors"]:   # датчики не обновились с прошлого снимка — то же показание
+        s["timestamp"] = archive.make_record(_fake_forecast("2026-12-01T06:00", 40.0, 25.0, 15.0))["sensors"][0]["timestamp"]
+    archive.save_record(tmp_path, dup)
+    stale = _fake_forecast("2026-12-01T09:00", 55.0, 25.0, 15.0)
+    stale["sensors"][0]["timestamp"] = "2026-12-01T00:00:00.000Z"   # завис на 4 ч
+    archive.save_record(tmp_path, stale)
+
+    h = archive.sensor_history(archive.load_records(tmp_path))
+    assert h["hours"] == 24 and h["generated_at"] == stale["generated_at"]
+    # 29 ноября — больше суток назад; 06:20 и 07:20 — одно показание; у датчика 0 в 09:20 — зависшее
+    assert h["sensors"]["0"] == [["2026-11-30T22:20Z", 30.0], ["2026-12-01T01:20Z", 40.0]]
+    assert h["sensors"]["1"][-1] == ["2026-12-01T04:20Z", 55.0]
+    assert "9" in h["sensors"]          # датчик вне районов тоже на карте
+    assert archive.sensor_history([])["sensors"] == {}
+
+
 def test_decay_fit_recovers_true_constants():
     from airai import archive
     rng = np.random.default_rng(2)
