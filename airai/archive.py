@@ -21,7 +21,10 @@ from pathlib import Path
 
 import numpy as np
 
-FORMAT_VERSION = 1
+from .sensors import epa_pm25
+
+# v1: pm25 датчиков — сырой pm02; v2: pm25 после EPA-коррекции, сырой — в pm25_raw (airai/sensors.py)
+FORMAT_VERSION = 2
 MIN_OBS_SENSORS = 3            # район участвует в сверке, если в снимке ≥ 3 датчиков
 SENSOR_MAX_AGE = timedelta(hours=2)  # более старые показания (датчик «завис») не считаем наблюдением
 HORIZON_BUCKETS = [(1, 6), (7, 24), (25, 48), (49, 72)]
@@ -87,12 +90,16 @@ def _parse_ts(ts: str | None) -> datetime | None:
 def observations(rec: dict) -> dict[str, dict]:
     """Медиана свежих датчиков по районам в момент выпуска записи: {district: {pm25, n}}."""
     gen = datetime.fromisoformat(rec["generated_at"])
+    legacy_raw = rec.get("v", 1) < 2  # старые записи: показания сырые — корректируем так же, как новые
     by_d: dict[str, list[float]] = {}
     for s in rec["sensors"]:
         ts = _parse_ts(s.get("timestamp"))
         if not s.get("district") or s.get("pm25") is None or ts is None or abs(gen - ts) > SENSOR_MAX_AGE:
             continue
-        by_d.setdefault(s["district"], []).append(float(s["pm25"]))
+        if legacy_raw and s.get("rh") is None:
+            continue  # без влажности сырое показание не сопоставимо с исправленными
+        pm = epa_pm25(s["pm25"], s["rh"]) if legacy_raw else float(s["pm25"])
+        by_d.setdefault(s["district"], []).append(pm)
     return {d: {"pm25": statistics.median(v), "n": len(v)} for d, v in by_d.items() if len(v) >= MIN_OBS_SENSORS}
 
 

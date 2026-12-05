@@ -99,7 +99,8 @@ def test_model_predicts_more_pollution_in_calm_frosty_winter():
     windy = {**base, "temperature_2m": 2, "temp_24h": 3, "wind_speed_10m": 25, "wind_speed_24h": 20,
              "calm_hours_24h": 0, "boundary_layer_height": 1200, "blh_min_12h": 600, "precip_24h": 5}
     X = pd.DataFrame([calm, windy])[FEATURES]
-    p_calm, p_windy = np.expm1(m.predict(X))
+    from airai import modeling
+    p_calm, p_windy = modeling.predict(m, X)
     assert p_calm > p_windy
 
 
@@ -182,3 +183,47 @@ def test_quality_gate():
     assert not quality_gate(None, *_gate_inputs(8.0))["passed"]       # хуже климатологии
     other = {**prev, "split": {"test": "2024-01-01 → 2024-06-01"}}
     assert quality_gate(other, *_gate_inputs(5.5))["passed"]          # другое окно — не сравниваем
+
+
+# ---------- коррекция датчиков AirGradient (airai/sensors.py) ----------
+
+@pytest.mark.parametrize("raw,rh,expected", [
+    (20, 50, 0.524 * 20 - 0.0862 * 50 + 5.75),   # < 30
+    (100, 40, 0.786 * 100 - 0.0862 * 40 + 5.75),  # 50–210
+    (300, 60, 2.966 + 0.69 * 300 + 8.84e-4 * 300 ** 2),  # ≥ 260: влажность не участвует
+    (1, 95, 0.0),                                  # отрицательное → 0
+])
+def test_epa_pm25_reference_points(raw, rh, expected):
+    from airai.sensors import epa_pm25
+    assert epa_pm25(raw, rh) == pytest.approx(expected)
+
+
+def test_epa_pm25_is_continuous_at_breakpoints():
+    from airai.sensors import epa_pm25
+    for x in (30, 50, 210, 260):
+        for rh in (20, 60, 95):
+            assert epa_pm25(x - 1e-6, rh) == pytest.approx(epa_pm25(x, rh), abs=1e-3)
+
+
+def test_epa_pm25_humidity_lowers_value():
+    from airai.sensors import epa_pm25
+    assert epa_pm25(40, 90) < epa_pm25(40, 40) < 40  # сырые показания завышены, сильнее при высокой влажности
+
+
+def test_correct_sensors_fills_missing_humidity_from_city():
+    from airai.sensors import correct_sensors, epa_pm25
+    s = correct_sensors([{"pm25": 40.0, "rh": 80}, {"pm25": 40.0, "rh": 40}, {"pm25": 40.0, "rh": None}])
+    assert s[0]["pm25_raw"] == 40.0 and s[0]["pm25"] < s[1]["pm25"]
+    assert s[2]["pm25"] == round(epa_pm25(40, 60), 1) and s[2]["pm25_corrected"]  # медиана 80 и 40
+    lone = correct_sensors([{"pm25": 40.0, "rh": None}])
+    assert lone[0]["pm25"] == 40.0 and lone[0]["pm25_corrected"] is False  # влажность не выдумываем
+
+
+def test_archive_corrects_legacy_raw_records(tmp_path):
+    from airai import archive
+    from airai.sensors import epa_pm25
+    rec = archive.make_record(_fake_forecast("2026-12-01T00:00", 40.0, 25.0, 15.0))
+    rec["v"] = 1
+    for s in rec["sensors"]:
+        s["rh"] = 70
+    assert archive.observations(rec)["almaly"]["pm25"] == pytest.approx(epa_pm25(40.0, 70))

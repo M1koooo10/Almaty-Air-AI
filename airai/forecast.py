@@ -32,12 +32,13 @@ import numpy as np
 import pandas as pd
 from catboost import CatBoostRegressor, Pool
 
-from . import blend
+from . import blend, modeling
 from .aqi import category, pm25_to_aqi
 from .config import DISTRICTS, FORECAST_HOURS, MODELS_DIR, TIMEZONE, WEB_DIR
 from .data_sources import airgradient_almaty, pm25_recent, weather_forecast
 from .features import FEATURES, calendar_features, state_features, weather_features
 from .geo import district_of
+from .sensors import CORRECTION_NAME, correct_sensors
 
 CITY = (43.25, 76.92)
 MIN_SENSORS = 3          # сколько датчиков нужно району, чтобы доверять его медиане полностью
@@ -92,8 +93,8 @@ def ratio_weight(h: np.ndarray) -> np.ndarray:
 
 def explain(model: CatBoostRegressor, X: pd.DataFrame) -> tuple[float, list[dict]]:
     """SHAP по группам факторов, усреднённый за ближайшие 24 часа. Эффект в процентах."""
-    shap = model.get_feature_importance(Pool(X), type="ShapValues")  # (n, f+1), лог-шкала
-    base = float(np.expm1(shap[0, -1]))
+    shap = model.get_feature_importance(Pool(X), type="ShapValues")  # (n, f+1), в шкале сырого выхода (логарифм)
+    base = float(modeling.from_raw(shap[0, -1], model))
     mean_contrib = shap[:24, :-1].mean(axis=0)
     idx = {f: i for i, f in enumerate(FEATURES)}
     out = []
@@ -141,6 +142,8 @@ def make_forecast(now: datetime | None = None) -> dict:
         sensors, sensors_listed = airgradient_almaty()
     except Exception:
         sensors, sensors_listed = [], 0
+    # pm02 в API AirGradient сырой: поправка EPA на влажность и завышение недорогих датчиков (airai/sensors.py)
+    correct_sensors(sensors)
     for s in sensors:
         s["district"] = district_of(s["lat"], s["lon"])
     in_city = [s["pm25"] for s in sensors if s["district"]]
@@ -167,7 +170,7 @@ def make_forecast(now: datetime | None = None) -> dict:
             X[k] = v
         X["horizon"] = horizons
         X = X[FEATURES]
-        base_pred = blend.apply(horizons, state["pm25_now"], np.expm1(model.predict(X)), weights)
+        base_pred = blend.apply(horizons, state["pm25_now"], modeling.predict(model, X), weights)
 
         ratio, level_now, n_sens = district_ratio(sensors, d["id"], city_median, cams_now)
         k = 1 + (ratio - 1) * ratio_weight(horizons)
@@ -229,16 +232,17 @@ def make_forecast(now: datetime | None = None) -> dict:
             "blend_weights": {str(k): v for k, v in weights.items()},
             "sensor_decay": {"floor": DECAY_FLOOR, "tau_h": DECAY_TAU_H, "ratio_clip": list(RATIO_CLIP),
                              "min_sensors": MIN_SENSORS},
+            "sensor_correction": CORRECTION_NAME,
         },
         "districts": districts_out,
         # pm10, rh, temp сайту не нужны, но сохраняются в архиве (scripts/archive_forecast.py):
         # по ним потом можно подобрать поправку недорогих датчиков на влажность.
-        "sensors": [{k: s.get(k) for k in ("id", "name", "lat", "lon", "pm25", "pm10", "rh", "temp", "district", "timestamp")}
+        "sensors": [{k: s.get(k) for k in ("id", "name", "lat", "lon", "pm25", "pm25_raw", "pm10", "rh", "temp", "district", "timestamp")}
                     for s in sensors],
         "sources": {
             "weather": "Open-Meteo Forecast API",
             "background": "Open-Meteo Air Quality API (CAMS)",
-            "sensors": "AirGradient public API (Almaty Air Initiative)",
+            "sensors": "AirGradient public API (Almaty Air Initiative), EPA-коррекция показаний",
             "boundaries": "© OpenStreetMap contributors",
         },
     }

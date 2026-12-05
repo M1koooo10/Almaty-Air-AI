@@ -22,7 +22,7 @@ import numpy as np
 import pandas as pd
 from catboost import CatBoostRegressor, Pool
 
-from . import blend
+from . import blend, modeling
 from .aqi import category
 from .config import FORECAST_LEAD_DAYS, MODELS_DIR, RAW_DIR, TEST_START as _TEST_START, VAL_START as _VAL_START, WEB_DIR
 from .features import FEATURE_LABELS, FEATURES, WEATHER_FEATURES, calendar_features, weather_features
@@ -36,7 +36,7 @@ TEST_START = pd.Timestamp(_TEST_START)
 GAP = pd.Timedelta(72, unit="h")  # зазор между выборками, чтобы цели не пересекались
 
 PARAMS = dict(
-    loss_function="RMSE",
+    loss_function=modeling.LOSS,  # Tweedie на самом PM2.5 (раньше log1p + RMSE занижал пики), см. airai/modeling.py
     iterations=3000,
     learning_rate=0.03,  # подобрано на валидации (2025-01..2025-08), см. README
     depth=6,
@@ -164,8 +164,8 @@ def forecast_weather_eval(test: pd.DataFrame, model: CatBoostRegressor, weights:
     y = sub["y"].to_numpy()
     h = sub["horizon"].to_numpy()
     pers = sub["pm25_now"].to_numpy()
-    pred_fw = np.expm1(model.predict(X[ok]))
-    pred_ideal = np.expm1(model.predict(sub[FEATURES]))
+    pred_fw = modeling.predict(model, X[ok])
+    pred_ideal = modeling.predict(model, sub[FEATURES])
     methods = {
         "hybrid": blend.apply(h, pers, pred_fw, weights),
         "catboost": pred_fw,
@@ -255,7 +255,7 @@ def main(argv: list[str] | None = None) -> None:
     print(f"rows: train={len(train)} val={len(val)} test={len(test)}")
 
     def pool(d):
-        return Pool(d[FEATURES], np.log1p(d["y"]))
+        return Pool(d[FEATURES], modeling.target(d["y"]))
 
     model = CatBoostRegressor(**PARAMS, od_type="Iter", od_wait=300, use_best_model=True)
     model.fit(pool(train), eval_set=pool(val))
@@ -263,12 +263,12 @@ def main(argv: list[str] | None = None) -> None:
     print("best iteration:", best_iter)
 
     # --- Гибрид с инерцией: веса подбираются только на валидации ---
-    val_pred = np.expm1(model.predict(val[FEATURES]))
+    val_pred = modeling.predict(model, val[FEATURES])
     weights = blend.fit_weights(val["horizon"].to_numpy(), val["pm25_now"].to_numpy(), val_pred, val["y"].to_numpy())
     print("blend weights (validation):", weights)
 
     # --- Оценка на будущем периоде (сентябрь 2025 → конец данных) ---
-    pred = np.expm1(model.predict(test[FEATURES]))
+    pred = modeling.predict(model, test[FEATURES])
     y = test["y"].to_numpy()
     persistence = test["pm25_now"].to_numpy()
     hybrid = blend.apply(test["horizon"].to_numpy(), persistence, pred, weights)
