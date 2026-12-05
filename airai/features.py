@@ -13,7 +13,10 @@ WEATHER_FEATURES = [
     "wind_u", "wind_v",
     "wind_speed_24h", "precip_24h", "snow_24h", "temp_24h", "temp_change_24h",
     "pressure_change_24h", "blh_min_12h", "calm_hours_24h", "rh_24h",
+    # прямые признаки инверсии: T(850 гПа) − T(2 м), см. airai/data_sources.py
+    "inv_dt", "inv_dt_max_12h", "inv_hours_24h",
 ]
+INVERSION_FEATURES = ["inv_dt", "inv_dt_max_12h", "inv_hours_24h"]
 CALENDAR_FEATURES = ["hour", "dow", "is_weekend", "doy_sin", "doy_cos", "heating_season"]
 STATE_FEATURES = ["pm25_now", "pm25_24h", "pm25_7d", "pm25_trend_6h", "horizon", "hour_issue"]
 
@@ -42,6 +45,9 @@ FEATURE_LABELS = {
     "pressure_change_24h": {"ru": "Изменение давления", "kk": "Қысымның өзгеруі", "en": "Pressure change"},
     "blh_min_12h": {"ru": "Инверсия (мин. слой перемешивания)", "kk": "Инверсия", "en": "Inversion (min mixing layer)"},
     "calm_hours_24h": {"ru": "Часы штиля за сутки", "kk": "Тымық сағаттар", "en": "Calm hours (24h)"},
+    "inv_dt": {"ru": "Инверсия: тепло на высоте 1,5 км", "kk": "Инверсия: 1,5 км биіктіктегі жылу", "en": "Inversion: warmth at 1.5 km"},
+    "inv_dt_max_12h": {"ru": "Самая сильная инверсия за 12 ч", "kk": "12 сағаттағы ең күшті инверсия", "en": "Strongest inversion (12h)"},
+    "inv_hours_24h": {"ru": "Часы инверсии за сутки", "kk": "Тәуліктегі инверсия сағаттары", "en": "Inversion hours (24h)"},
     "rh_24h": {"ru": "Средняя влажность за сутки", "kk": "Тәуліктік ылғалдылық", "en": "24h humidity"},
     "hour": {"ru": "Время суток", "kk": "Тәулік уақыты", "en": "Hour of day"},
     "dow": {"ru": "День недели", "kk": "Апта күні", "en": "Day of week"},
@@ -80,6 +86,11 @@ def weather_features(w: pd.DataFrame) -> pd.DataFrame:
     w["blh_min_12h"] = w["boundary_layer_height"].rolling(12, min_periods=3).min()
     w["calm_hours_24h"] = (ws < 5.0).astype(float).rolling(24, min_periods=6).sum()  # < 5 км/ч
     w["rh_24h"] = w["relative_humidity_2m"].rolling(24, min_periods=6).mean()
+    # T(850 гПа) − T(2 м): > 0 — инверсия (тёплый слой сверху запирает холодный воздух с дымом у земли)
+    inv = w["inversion_dt"] if "inversion_dt" in w else pd.Series(np.nan, index=w.index)
+    w["inv_dt"] = inv
+    w["inv_dt_max_12h"] = inv.rolling(12, min_periods=3).max()
+    w["inv_hours_24h"] = (inv > 0).astype(float).where(inv.notna()).rolling(24, min_periods=6).sum()
     return w[WEATHER_FEATURES]
 
 

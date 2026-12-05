@@ -55,8 +55,31 @@ def _chunks(start: date, end: date, days: int = 365):
         cur = nxt + timedelta(days=1)
 
 
+# Сила инверсии: T(850 гПа, ~1.5 км над морем, ~700 м над городом) − T(2 м). Обычно воздух выше холоднее
+# (разность около −4…−5 °C); если разность > 0 — тёплый слой лежит сверху, холодный воздух с дымом заперт
+# у земли. Обе температуры берутся из ОДНОГО источника, иначе в разность попадёт расхождение моделей.
+# В архиве ERA5 Open-Meteo уровней давления нет, поэтому для истории — Historical Forecast API
+# (те же прогностические модели, что и в боевом режиме, данные с 2022-08).
+INVERSION_VARS = ["temperature_2m", "temperature_850hPa"]
+
+
+def _inversion(df: pd.DataFrame) -> pd.Series:
+    return (df["temperature_850hPa"] - df["temperature_2m"]).rename("inversion_dt")
+
+
+def inversion_history(lat: float, lon: float, start: date, end: date) -> pd.Series:
+    parts = []
+    for a, b in _chunks(start, end, days=180):
+        p = _get_json(HIST_FORECAST_URL, {
+            "latitude": lat, "longitude": lon, "start_date": a.isoformat(), "end_date": b.isoformat(),
+            "hourly": ",".join(INVERSION_VARS), "timezone": TIMEZONE,
+        })
+        parts.append(_inversion(_hourly_frame(p)))
+    return pd.concat(parts).sort_index()
+
+
 def weather_history(lat: float, lon: float, start: date, end: date) -> pd.DataFrame:
-    """Почасовая погода ERA5 за период (местное время Алматы)."""
+    """Почасовая погода ERA5 за период (местное время Алматы) + сила инверсии inversion_dt."""
     parts = []
     for a, b in _chunks(start, end):
         p = _get_json(ARCHIVE_URL, {
@@ -64,7 +87,8 @@ def weather_history(lat: float, lon: float, start: date, end: date) -> pd.DataFr
             "hourly": ",".join(WEATHER_VARS), "timezone": TIMEZONE, "models": "best_match",
         })
         parts.append(_hourly_frame(p))
-    return pd.concat(parts).sort_index()
+    w = pd.concat(parts).sort_index()
+    return w.join(inversion_history(lat, lon, start, end), how="left")
 
 
 def pm25_history(lat: float, lon: float, start: date, end: date) -> pd.DataFrame:
@@ -105,10 +129,12 @@ def weather_forecast_archive(lat: float, lon: float, start: date, end: date, lea
         df.columns = [c.removesuffix(suffix) if suffix else c for c in df.columns]
         q = _get_json(HIST_FORECAST_URL, {
             "latitude": lat, "longitude": lon, "start_date": a.isoformat(), "end_date": b.isoformat(),
-            "hourly": ",".join(NO_PREVIOUS_RUNS), "timezone": TIMEZONE,
+            "hourly": ",".join(sorted(NO_PREVIOUS_RUNS | set(INVERSION_VARS))), "timezone": TIMEZONE,
         })
-        parts.append(df.join(_hourly_frame(q)))
-    return pd.concat(parts).sort_index()[WEATHER_VARS]
+        hf = _hourly_frame(q)
+        # уровней давления в Previous Runs нет: инверсия, как и высота слоя перемешивания, — короткой заблаговременности
+        parts.append(df.join(hf[sorted(NO_PREVIOUS_RUNS)]).join(_inversion(hf)))
+    return pd.concat(parts).sort_index()[WEATHER_VARS + ["inversion_dt"]]
 
 
 def weather_forecast(points: list[tuple[float, float]], past_days: int = 3, days: int = 4) -> list[pd.DataFrame]:
@@ -116,12 +142,17 @@ def weather_forecast(points: list[tuple[float, float]], past_days: int = 3, days
     p = _get_json(FORECAST_URL, {
         "latitude": ",".join(str(a) for a, _ in points),
         "longitude": ",".join(str(b) for _, b in points),
-        "hourly": ",".join(WEATHER_VARS), "timezone": TIMEZONE,
+        "hourly": ",".join(WEATHER_VARS + ["temperature_850hPa"]), "timezone": TIMEZONE,
         "past_days": past_days, "forecast_days": days,
     })
     if isinstance(p, dict):
         p = [p]
-    return [_hourly_frame(x) for x in p]
+    out = []
+    for x in p:
+        f = _hourly_frame(x)
+        f["inversion_dt"] = _inversion(f)
+        out.append(f.drop(columns="temperature_850hPa"))
+    return out
 
 
 def pm25_recent(lat: float, lon: float, past_days: int = 3) -> pd.DataFrame:

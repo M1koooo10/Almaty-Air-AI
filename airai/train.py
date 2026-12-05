@@ -257,8 +257,14 @@ def main(argv: list[str] | None = None) -> None:
     def pool(d):
         return Pool(d[FEATURES], modeling.target(d["y"]))
 
+    # Валидация делится по времени. Первая половина (январь–апрель, с зимой и отопительным сезоном) —
+    # ранняя остановка обеих моделей: на ней у кривой потерь чёткий минимум. На всей валидации кривая почти
+    # плоская (весна–лето с чистым воздухом), и «минимум» случайно гуляет от 455 до 1091 дерева.
+    # Вторая половина (через зазор) — калибровка интервала. Веса гибрида — по всей валидации.
+    cut = val["t_issue"].quantile(0.5)
+    v_es, v_cal = val[val["t_issue"] < cut], val[val["t_issue"] >= cut + GAP]
     model = CatBoostRegressor(**PARAMS, od_type="Iter", od_wait=300, use_best_model=True)
-    model.fit(pool(train), eval_set=pool(val))
+    model.fit(pool(train), eval_set=pool(v_es))
     best_iter = int(model.get_best_iteration()) + 1
     print("best iteration:", best_iter)
 
@@ -323,10 +329,7 @@ def main(argv: list[str] | None = None) -> None:
     blend.save(weights)
 
     # --- Неопределённость: квантильная модель + конформная калибровка интервала 80% (airai/intervals.py) ---
-    # Валидация делится по времени: первая половина — ранняя остановка, вторая (через зазор) — калибровка.
-    cut = val["t_issue"].quantile(0.5)
-    v_es, v_cal = val[val["t_issue"] < cut], val[val["t_issue"] >= cut + GAP]
-
+    # Та же схема, что у основной модели: ранняя остановка — v_es, калибровка интервала — v_cal.
     def qpool(d):
         return Pool(d[FEATURES], np.log1p(d["y"]))
 

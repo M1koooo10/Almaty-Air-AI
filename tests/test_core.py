@@ -275,3 +275,22 @@ def test_interval_evaluation_reports_coverage_and_skill():
                              base_rate=float(np.mean(y >= intervals.USG_THRESHOLD)))
     assert abs(rep["coverage"] - 0.8) < 0.03 and rep["brier_skill"] > 0.3
     assert all(abs(r["predicted"] - r["observed"]) < 0.1 for r in rep["reliability"] if r["n"] > 200)
+
+
+# ---------- признаки инверсии (2.1) ----------
+
+def test_inversion_features():
+    from airai.features import weather_features
+    idx = pd.date_range("2025-01-01", periods=48, freq="h")
+    w = pd.DataFrame({v: np.ones(48) for v in WEATHER_VARS}, index=idx)
+    inv = np.full(48, -4.0)
+    inv[30:36] = [1, 3, 6, 4, 2, 0.5]  # шесть часов инверсии, пик +6 °C
+    w["inversion_dt"] = inv
+    W = weather_features(w)
+    assert W["inv_dt"].iloc[32] == 6
+    assert W["inv_dt_max_12h"].iloc[40] == 6           # пик ещё в окне 12 ч
+    assert W["inv_dt_max_12h"].iloc[47] == -4          # пик вышел из окна
+    assert W["inv_hours_24h"].iloc[40] == 6
+    # старые данные без колонки инверсии: признаки пустые (CatBoost обработает NaN), остальное считается
+    W2 = weather_features(w.drop(columns="inversion_dt"))
+    assert W2["inv_dt"].isna().all() and W2["wind_speed_24h"].notna().iloc[-1]

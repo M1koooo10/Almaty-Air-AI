@@ -1,13 +1,13 @@
 {
  "model": "CatBoostRegressor",
  "version": "2026.12.05",
- "trained_at": "2026-12-05T16:18:42",
+ "trained_at": "2026-12-05T17:06:48",
  "data_period": [
   "2022-08-01",
-  "2026-11-27"
+  "2026-11-29"
  ],
- "hours_of_data": 37843,
- "training_rows": 251785,
+ "hours_of_data": 37891,
+ "training_rows": 252105,
  "features": [
   "temperature_2m",
   "relative_humidity_2m",
@@ -31,6 +31,9 @@
   "blh_min_12h",
   "calm_hours_24h",
   "rh_24h",
+  "inv_dt",
+  "inv_dt_max_12h",
+  "inv_hours_24h",
   "hour",
   "dow",
   "is_weekend",
@@ -44,7 +47,7 @@
   "horizon",
   "hour_issue"
  ],
- "n_features": 34,
+ "n_features": 37,
  "horizons": [
   1,
   2,
@@ -67,7 +70,7 @@
   66,
   72
  ],
- "best_iteration": 1091,
+ "best_iteration": 1041,
  "params": {
   "loss_function": "Tweedie:variance_power=1.5",
   "iterations": 3000,
@@ -79,7 +82,7 @@
  "split": {
   "train": "2022-08-06 → 2024-12-31",
   "validation": "2025-01-01 → 2025-08-31",
-  "test": "2025-09-01 → 2026-11-27",
+  "test": "2025-09-01 → 2026-11-29",
   "gap_hours": 72
  },
  "target": "CAMS PM2.5 (Open-Meteo Air Quality), центр Алматы — не показания наземных датчиков",
@@ -95,219 +98,219 @@
    "2": 0.45,
    "3": 0.3,
    "4": 0.15,
-   "6": 0.05
+   "6": 0.1
   },
   "zero_from_h": 8,
   "fitted_on": "validation"
  },
  "test_overall": {
   "hybrid": {
-   "mae": 5.59,
-   "rmse": 7.7,
-   "r2": 0.61,
-   "aqi_category_accuracy": 0.834,
-   "aqi_category_macro_f1": 0.468,
-   "n": 72305
+   "mae": 5.54,
+   "rmse": 7.56,
+   "r2": 0.624,
+   "aqi_category_accuracy": 0.832,
+   "aqi_category_macro_f1": 0.472,
+   "n": 72625
   },
   "catboost": {
-   "mae": 5.71,
-   "rmse": 7.8,
-   "r2": 0.6,
-   "aqi_category_accuracy": 0.832,
-   "aqi_category_macro_f1": 0.443,
-   "n": 72305
+   "mae": 5.67,
+   "rmse": 7.66,
+   "r2": 0.614,
+   "aqi_category_accuracy": 0.828,
+   "aqi_category_macro_f1": 0.445,
+   "n": 72625
   },
   "persistence": {
-   "mae": 9.02,
+   "mae": 9.03,
    "rmse": 12.68,
-   "r2": -0.057,
-   "aqi_category_accuracy": 0.713,
+   "r2": -0.059,
+   "aqi_category_accuracy": 0.714,
    "aqi_category_macro_f1": 0.399,
-   "n": 72305
+   "n": 72625
   },
   "climatology": {
-   "mae": 6.83,
-   "rmse": 9.34,
+   "mae": 6.82,
+   "rmse": 9.32,
    "r2": 0.427,
-   "aqi_category_accuracy": 0.8,
+   "aqi_category_accuracy": 0.801,
    "aqi_category_macro_f1": 0.34,
-   "n": 72305
+   "n": 72625
   }
  },
  "test_winter": {
   "hybrid": {
-   "mae": 7.36,
-   "rmse": 9.76,
-   "r2": 0.529,
-   "aqi_category_accuracy": 0.757,
-   "aqi_category_macro_f1": 0.485,
-   "n": 23520
+   "mae": 7.22,
+   "rmse": 9.45,
+   "r2": 0.555,
+   "aqi_category_accuracy": 0.755,
+   "aqi_category_macro_f1": 0.49,
+   "n": 23840
   },
   "catboost": {
-   "mae": 7.45,
-   "rmse": 9.85,
-   "r2": 0.52,
-   "aqi_category_accuracy": 0.756,
-   "aqi_category_macro_f1": 0.464,
-   "n": 23520
+   "mae": 7.3,
+   "rmse": 9.52,
+   "r2": 0.549,
+   "aqi_category_accuracy": 0.753,
+   "aqi_category_macro_f1": 0.466,
+   "n": 23840
   },
   "persistence": {
-   "mae": 13.53,
-   "rmse": 17.53,
-   "r2": -0.521,
-   "aqi_category_accuracy": 0.543,
-   "aqi_category_macro_f1": 0.353,
-   "n": 23520
+   "mae": 13.48,
+   "rmse": 17.47,
+   "r2": -0.522,
+   "aqi_category_accuracy": 0.546,
+   "aqi_category_macro_f1": 0.354,
+   "n": 23840
   },
   "climatology": {
-   "mae": 9.04,
-   "rmse": 11.75,
-   "r2": 0.317,
-   "aqi_category_accuracy": 0.664,
-   "aqi_category_macro_f1": 0.323,
-   "n": 23520
+   "mae": 8.97,
+   "rmse": 11.69,
+   "r2": 0.32,
+   "aqi_category_accuracy": 0.666,
+   "aqi_category_macro_f1": 0.324,
+   "n": 23840
   }
  },
  "test_by_horizon": [
   {
    "h": 1,
-   "hybrid": 2.44,
-   "catboost": 4.07,
+   "hybrid": 2.42,
+   "catboost": 4.09,
    "persistence": 2.64,
-   "climatology": 6.87
+   "climatology": 6.86
   },
   {
    "h": 2,
-   "hybrid": 4.23,
-   "catboost": 4.66,
-   "persistence": 5.17,
-   "climatology": 6.9
+   "hybrid": 4.16,
+   "catboost": 4.61,
+   "persistence": 5.18,
+   "climatology": 6.89
   },
   {
    "h": 3,
-   "hybrid": 4.64,
-   "catboost": 4.89,
-   "persistence": 6.46,
-   "climatology": 6.81
+   "hybrid": 4.59,
+   "catboost": 4.88,
+   "persistence": 6.47,
+   "climatology": 6.8
   },
   {
    "h": 4,
-   "hybrid": 5.19,
-   "catboost": 5.26,
-   "persistence": 7.75,
-   "climatology": 6.87
+   "hybrid": 5.12,
+   "catboost": 5.22,
+   "persistence": 7.76,
+   "climatology": 6.86
   },
   {
    "h": 6,
-   "hybrid": 5.54,
-   "catboost": 5.54,
-   "persistence": 9.42,
-   "climatology": 6.81
+   "hybrid": 5.48,
+   "catboost": 5.5,
+   "persistence": 9.43,
+   "climatology": 6.8
   },
   {
    "h": 8,
-   "hybrid": 5.8,
-   "catboost": 5.8,
+   "hybrid": 5.7,
+   "catboost": 5.7,
    "persistence": 9.86,
-   "climatology": 6.9
+   "climatology": 6.89
   },
   {
    "h": 10,
-   "hybrid": 5.89,
-   "catboost": 5.89,
-   "persistence": 9.96,
-   "climatology": 6.87
+   "hybrid": 5.83,
+   "catboost": 5.83,
+   "persistence": 9.95,
+   "climatology": 6.86
   },
   {
    "h": 12,
-   "hybrid": 5.84,
-   "catboost": 5.84,
-   "persistence": 9.97,
-   "climatology": 6.82
+   "hybrid": 5.79,
+   "catboost": 5.79,
+   "persistence": 9.95,
+   "climatology": 6.8
   },
   {
    "h": 15,
-   "hybrid": 5.9,
-   "catboost": 5.9,
+   "hybrid": 5.86,
+   "catboost": 5.86,
    "persistence": 10.33,
-   "climatology": 6.82
+   "climatology": 6.81
   },
   {
    "h": 18,
-   "hybrid": 5.93,
-   "catboost": 5.93,
-   "persistence": 10.44,
-   "climatology": 6.82
+   "hybrid": 5.89,
+   "catboost": 5.89,
+   "persistence": 10.45,
+   "climatology": 6.81
   },
   {
    "h": 21,
-   "hybrid": 5.9,
-   "catboost": 5.9,
-   "persistence": 8.96,
-   "climatology": 6.82
+   "hybrid": 5.86,
+   "catboost": 5.86,
+   "persistence": 8.97,
+   "climatology": 6.81
   },
   {
    "h": 24,
-   "hybrid": 5.86,
-   "catboost": 5.86,
+   "hybrid": 5.81,
+   "catboost": 5.81,
    "persistence": 7.37,
-   "climatology": 6.82
+   "climatology": 6.81
   },
   {
    "h": 30,
-   "hybrid": 6.05,
-   "catboost": 6.05,
-   "persistence": 10.99,
-   "climatology": 6.82
+   "hybrid": 5.99,
+   "catboost": 5.99,
+   "persistence": 11.0,
+   "climatology": 6.81
   },
   {
    "h": 36,
-   "hybrid": 6.1,
-   "catboost": 6.1,
+   "hybrid": 6.06,
+   "catboost": 6.06,
    "persistence": 10.8,
-   "climatology": 6.82
+   "climatology": 6.81
   },
   {
    "h": 42,
-   "hybrid": 6.12,
-   "catboost": 6.12,
-   "persistence": 11.11,
-   "climatology": 6.82
+   "hybrid": 6.07,
+   "catboost": 6.07,
+   "persistence": 11.12,
+   "climatology": 6.81
   },
   {
    "h": 48,
-   "hybrid": 6.03,
-   "catboost": 6.03,
+   "hybrid": 5.99,
+   "catboost": 5.99,
    "persistence": 8.01,
-   "climatology": 6.82
+   "climatology": 6.81
   },
   {
    "h": 54,
-   "hybrid": 6.13,
-   "catboost": 6.13,
-   "persistence": 11.11,
-   "climatology": 6.82
+   "hybrid": 6.07,
+   "catboost": 6.07,
+   "persistence": 11.13,
+   "climatology": 6.81
   },
   {
    "h": 60,
-   "hybrid": 6.11,
-   "catboost": 6.11,
+   "hybrid": 6.07,
+   "catboost": 6.07,
    "persistence": 10.88,
-   "climatology": 6.82
+   "climatology": 6.81
   },
   {
    "h": 66,
-   "hybrid": 6.15,
-   "catboost": 6.15,
-   "persistence": 11.18,
-   "climatology": 6.82
+   "hybrid": 6.1,
+   "catboost": 6.1,
+   "persistence": 11.2,
+   "climatology": 6.81
   },
   {
    "h": 72,
-   "hybrid": 6.08,
-   "catboost": 6.08,
-   "persistence": 8.09,
-   "climatology": 6.83
+   "hybrid": 6.03,
+   "catboost": 6.03,
+   "persistence": 8.08,
+   "climatology": 6.81
   }
  ],
  "test_forecast_weather": {
@@ -315,268 +318,268 @@
   "coverage": 1.0,
   "overall": {
    "hybrid": {
-    "mae": 5.67,
-    "rmse": 7.77,
-    "r2": 0.603,
-    "aqi_category_accuracy": 0.831,
+    "mae": 5.59,
+    "rmse": 7.61,
+    "r2": 0.618,
+    "aqi_category_accuracy": 0.829,
     "aqi_category_macro_f1": 0.475,
-    "n": 72305
+    "n": 72625
    },
    "catboost": {
-    "mae": 5.8,
-    "rmse": 7.87,
-    "r2": 0.593,
-    "aqi_category_accuracy": 0.828,
-    "aqi_category_macro_f1": 0.45,
-    "n": 72305
+    "mae": 5.72,
+    "rmse": 7.71,
+    "r2": 0.608,
+    "aqi_category_accuracy": 0.826,
+    "aqi_category_macro_f1": 0.448,
+    "n": 72625
    },
    "hybrid_ideal_weather": {
-    "mae": 5.59,
-    "rmse": 7.7,
-    "r2": 0.61,
-    "aqi_category_accuracy": 0.834,
-    "aqi_category_macro_f1": 0.468,
-    "n": 72305
+    "mae": 5.54,
+    "rmse": 7.56,
+    "r2": 0.624,
+    "aqi_category_accuracy": 0.832,
+    "aqi_category_macro_f1": 0.472,
+    "n": 72625
    },
    "persistence": {
-    "mae": 9.02,
+    "mae": 9.03,
     "rmse": 12.68,
-    "r2": -0.057,
-    "aqi_category_accuracy": 0.713,
+    "r2": -0.059,
+    "aqi_category_accuracy": 0.714,
     "aqi_category_macro_f1": 0.399,
-    "n": 72305
+    "n": 72625
    },
    "climatology": {
-    "mae": 6.83,
-    "rmse": 9.34,
+    "mae": 6.82,
+    "rmse": 9.32,
     "r2": 0.427,
-    "aqi_category_accuracy": 0.8,
+    "aqi_category_accuracy": 0.801,
     "aqi_category_macro_f1": 0.34,
-    "n": 72305
+    "n": 72625
    }
   },
   "winter": {
    "hybrid": {
-    "mae": 7.62,
-    "rmse": 9.93,
-    "r2": 0.512,
-    "aqi_category_accuracy": 0.748,
-    "aqi_category_macro_f1": 0.484,
-    "n": 23520
+    "mae": 7.38,
+    "rmse": 9.58,
+    "r2": 0.543,
+    "aqi_category_accuracy": 0.747,
+    "aqi_category_macro_f1": 0.487,
+    "n": 23840
    },
    "catboost": {
-    "mae": 7.73,
-    "rmse": 10.04,
-    "r2": 0.501,
-    "aqi_category_accuracy": 0.745,
-    "aqi_category_macro_f1": 0.463,
-    "n": 23520
+    "mae": 7.47,
+    "rmse": 9.66,
+    "r2": 0.535,
+    "aqi_category_accuracy": 0.746,
+    "aqi_category_macro_f1": 0.465,
+    "n": 23840
    },
    "hybrid_ideal_weather": {
-    "mae": 7.36,
-    "rmse": 9.76,
-    "r2": 0.529,
-    "aqi_category_accuracy": 0.757,
-    "aqi_category_macro_f1": 0.485,
-    "n": 23520
+    "mae": 7.22,
+    "rmse": 9.45,
+    "r2": 0.555,
+    "aqi_category_accuracy": 0.755,
+    "aqi_category_macro_f1": 0.49,
+    "n": 23840
    },
    "persistence": {
-    "mae": 13.53,
-    "rmse": 17.53,
-    "r2": -0.521,
-    "aqi_category_accuracy": 0.543,
-    "aqi_category_macro_f1": 0.353,
-    "n": 23520
+    "mae": 13.48,
+    "rmse": 17.47,
+    "r2": -0.522,
+    "aqi_category_accuracy": 0.546,
+    "aqi_category_macro_f1": 0.354,
+    "n": 23840
    },
    "climatology": {
-    "mae": 9.04,
-    "rmse": 11.75,
-    "r2": 0.317,
-    "aqi_category_accuracy": 0.664,
-    "aqi_category_macro_f1": 0.323,
-    "n": 23520
+    "mae": 8.97,
+    "rmse": 11.69,
+    "r2": 0.32,
+    "aqi_category_accuracy": 0.666,
+    "aqi_category_macro_f1": 0.324,
+    "n": 23840
    }
   },
   "by_horizon": [
    {
     "h": 1,
     "lead_day": 1,
-    "hybrid": 2.46,
-    "catboost": 4.15,
-    "hybrid_ideal_weather": 2.44,
+    "hybrid": 2.44,
+    "catboost": 4.13,
+    "hybrid_ideal_weather": 2.42,
     "persistence": 2.64,
-    "climatology": 6.87
+    "climatology": 6.86
    },
    {
     "h": 2,
     "lead_day": 1,
-    "hybrid": 4.29,
-    "catboost": 4.75,
-    "hybrid_ideal_weather": 4.23,
-    "persistence": 5.17,
-    "climatology": 6.9
+    "hybrid": 4.18,
+    "catboost": 4.66,
+    "hybrid_ideal_weather": 4.16,
+    "persistence": 5.18,
+    "climatology": 6.89
    },
    {
     "h": 3,
     "lead_day": 1,
-    "hybrid": 4.71,
-    "catboost": 4.96,
-    "hybrid_ideal_weather": 4.64,
-    "persistence": 6.46,
-    "climatology": 6.81
+    "hybrid": 4.61,
+    "catboost": 4.91,
+    "hybrid_ideal_weather": 4.59,
+    "persistence": 6.47,
+    "climatology": 6.8
    },
    {
     "h": 4,
     "lead_day": 1,
-    "hybrid": 5.25,
-    "catboost": 5.34,
-    "hybrid_ideal_weather": 5.19,
-    "persistence": 7.75,
-    "climatology": 6.87
+    "hybrid": 5.15,
+    "catboost": 5.26,
+    "hybrid_ideal_weather": 5.12,
+    "persistence": 7.76,
+    "climatology": 6.86
    },
    {
     "h": 6,
     "lead_day": 1,
-    "hybrid": 5.61,
-    "catboost": 5.61,
-    "hybrid_ideal_weather": 5.54,
-    "persistence": 9.42,
-    "climatology": 6.81
+    "hybrid": 5.5,
+    "catboost": 5.52,
+    "hybrid_ideal_weather": 5.48,
+    "persistence": 9.43,
+    "climatology": 6.8
    },
    {
     "h": 8,
     "lead_day": 1,
-    "hybrid": 5.91,
-    "catboost": 5.91,
-    "hybrid_ideal_weather": 5.8,
+    "hybrid": 5.76,
+    "catboost": 5.76,
+    "hybrid_ideal_weather": 5.7,
     "persistence": 9.86,
-    "climatology": 6.9
+    "climatology": 6.89
    },
    {
     "h": 10,
     "lead_day": 1,
-    "hybrid": 5.96,
-    "catboost": 5.96,
-    "hybrid_ideal_weather": 5.89,
-    "persistence": 9.96,
-    "climatology": 6.87
+    "hybrid": 5.86,
+    "catboost": 5.86,
+    "hybrid_ideal_weather": 5.83,
+    "persistence": 9.95,
+    "climatology": 6.86
    },
    {
     "h": 12,
     "lead_day": 1,
-    "hybrid": 5.9,
-    "catboost": 5.9,
-    "hybrid_ideal_weather": 5.84,
-    "persistence": 9.97,
-    "climatology": 6.82
+    "hybrid": 5.83,
+    "catboost": 5.83,
+    "hybrid_ideal_weather": 5.79,
+    "persistence": 9.95,
+    "climatology": 6.8
    },
    {
     "h": 15,
     "lead_day": 1,
-    "hybrid": 5.95,
-    "catboost": 5.95,
-    "hybrid_ideal_weather": 5.9,
+    "hybrid": 5.88,
+    "catboost": 5.88,
+    "hybrid_ideal_weather": 5.86,
     "persistence": 10.33,
-    "climatology": 6.82
+    "climatology": 6.81
    },
    {
     "h": 18,
     "lead_day": 1,
-    "hybrid": 5.97,
-    "catboost": 5.97,
-    "hybrid_ideal_weather": 5.93,
-    "persistence": 10.44,
-    "climatology": 6.82
+    "hybrid": 5.91,
+    "catboost": 5.91,
+    "hybrid_ideal_weather": 5.89,
+    "persistence": 10.45,
+    "climatology": 6.81
    },
    {
     "h": 21,
     "lead_day": 1,
-    "hybrid": 5.96,
-    "catboost": 5.96,
-    "hybrid_ideal_weather": 5.9,
-    "persistence": 8.96,
-    "climatology": 6.82
+    "hybrid": 5.88,
+    "catboost": 5.88,
+    "hybrid_ideal_weather": 5.86,
+    "persistence": 8.97,
+    "climatology": 6.81
    },
    {
     "h": 24,
     "lead_day": 1,
-    "hybrid": 5.92,
-    "catboost": 5.92,
-    "hybrid_ideal_weather": 5.86,
+    "hybrid": 5.86,
+    "catboost": 5.86,
+    "hybrid_ideal_weather": 5.81,
     "persistence": 7.37,
-    "climatology": 6.82
+    "climatology": 6.81
    },
    {
     "h": 30,
     "lead_day": 2,
-    "hybrid": 6.17,
-    "catboost": 6.17,
-    "hybrid_ideal_weather": 6.05,
-    "persistence": 10.99,
-    "climatology": 6.82
+    "hybrid": 6.07,
+    "catboost": 6.07,
+    "hybrid_ideal_weather": 5.99,
+    "persistence": 11.0,
+    "climatology": 6.81
    },
    {
     "h": 36,
     "lead_day": 2,
-    "hybrid": 6.21,
-    "catboost": 6.21,
-    "hybrid_ideal_weather": 6.1,
+    "hybrid": 6.14,
+    "catboost": 6.14,
+    "hybrid_ideal_weather": 6.06,
     "persistence": 10.8,
-    "climatology": 6.82
+    "climatology": 6.81
    },
    {
     "h": 42,
     "lead_day": 2,
-    "hybrid": 6.23,
-    "catboost": 6.23,
-    "hybrid_ideal_weather": 6.12,
-    "persistence": 11.11,
-    "climatology": 6.82
+    "hybrid": 6.15,
+    "catboost": 6.15,
+    "hybrid_ideal_weather": 6.07,
+    "persistence": 11.12,
+    "climatology": 6.81
    },
    {
     "h": 48,
     "lead_day": 2,
-    "hybrid": 6.15,
-    "catboost": 6.15,
-    "hybrid_ideal_weather": 6.03,
+    "hybrid": 6.08,
+    "catboost": 6.08,
+    "hybrid_ideal_weather": 5.99,
     "persistence": 8.01,
-    "climatology": 6.82
+    "climatology": 6.81
    },
    {
     "h": 54,
     "lead_day": 3,
-    "hybrid": 6.22,
-    "catboost": 6.22,
-    "hybrid_ideal_weather": 6.13,
-    "persistence": 11.11,
-    "climatology": 6.82
+    "hybrid": 6.14,
+    "catboost": 6.14,
+    "hybrid_ideal_weather": 6.07,
+    "persistence": 11.13,
+    "climatology": 6.81
    },
    {
     "h": 60,
     "lead_day": 3,
-    "hybrid": 6.2,
-    "catboost": 6.2,
-    "hybrid_ideal_weather": 6.11,
+    "hybrid": 6.14,
+    "catboost": 6.14,
+    "hybrid_ideal_weather": 6.07,
     "persistence": 10.88,
-    "climatology": 6.82
+    "climatology": 6.81
    },
    {
     "h": 66,
     "lead_day": 3,
-    "hybrid": 6.23,
-    "catboost": 6.23,
-    "hybrid_ideal_weather": 6.15,
-    "persistence": 11.18,
-    "climatology": 6.82
+    "hybrid": 6.16,
+    "catboost": 6.16,
+    "hybrid_ideal_weather": 6.1,
+    "persistence": 11.2,
+    "climatology": 6.81
    },
    {
     "h": 72,
     "lead_day": 3,
-    "hybrid": 6.18,
-    "catboost": 6.18,
-    "hybrid_ideal_weather": 6.08,
-    "persistence": 8.09,
-    "climatology": 6.83
+    "hybrid": 6.1,
+    "catboost": 6.1,
+    "hybrid_ideal_weather": 6.03,
+    "persistence": 8.08,
+    "climatology": 6.81
    }
   ]
  },
@@ -586,20 +589,20 @@
    {
     "check": "hybrid_beats_persistence",
     "passed": true,
-    "new": 5.59,
-    "baseline": 9.02
+    "new": 5.54,
+    "baseline": 9.03
    },
    {
     "check": "hybrid_beats_climatology",
     "passed": true,
-    "new": 5.59,
-    "baseline": 6.83
+    "new": 5.54,
+    "baseline": 6.82
    },
    {
     "check": "no_regression_vs_previous",
     "passed": true,
     "window": "2025-09-01 → 2026-11-27",
-    "new": 5.59,
+    "new": 5.54,
     "previous": 5.59,
     "previous_version": "2026.12.05",
     "max_degradation": 0.03
@@ -618,73 +621,73 @@
    0.9,
    0.95
   ],
-  "iterations": 565,
+  "iterations": 710,
   "shift_log": {
-   "1-6": 0.132,
-   "7-24": 0.147,
-   "25-48": 0.157,
-   "49-72": 0.175
+   "1-6": 0.156,
+   "7-24": 0.175,
+   "25-48": 0.187,
+   "49-72": 0.202
   },
   "test": {
    "coverage_target": 0.8,
-   "coverage": 0.841,
+   "coverage": 0.844,
    "coverage_by_horizon": {
-    "1-6": 0.843,
-    "7-24": 0.836,
-    "25-48": 0.838,
-    "49-72": 0.85
+    "1-6": 0.846,
+    "7-24": 0.838,
+    "25-48": 0.842,
+    "49-72": 0.852
    },
-   "width_median": 18.7,
+   "width_median": 18.8,
    "usg_threshold": 35.5,
-   "brier": 0.0678,
-   "brier_climatology": 0.1282,
-   "brier_skill": 0.471,
+   "brier": 0.0661,
+   "brier_climatology": 0.1281,
+   "brier_skill": 0.484,
    "reliability": [
     {
      "bin": "0.0–0.1",
-     "n": 52340,
-     "predicted": 0.03,
-     "observed": 0.029
+     "n": 53481,
+     "predicted": 0.029,
+     "observed": 0.028
     },
     {
      "bin": "0.1–0.3",
-     "n": 7916,
-     "predicted": 0.187,
-     "observed": 0.193
+     "n": 6898,
+     "predicted": 0.188,
+     "observed": 0.217
     },
     {
      "bin": "0.3–0.5",
-     "n": 4268,
-     "predicted": 0.394,
-     "observed": 0.414
+     "n": 3939,
+     "predicted": 0.397,
+     "observed": 0.385
     },
     {
      "bin": "0.5–0.7",
-     "n": 3443,
-     "predicted": 0.593,
-     "observed": 0.649
+     "n": 3417,
+     "predicted": 0.596,
+     "observed": 0.641
     },
     {
      "bin": "0.7–0.9",
-     "n": 2989,
-     "predicted": 0.798,
-     "observed": 0.843
+     "n": 3277,
+     "predicted": 0.796,
+     "observed": 0.828
     },
     {
      "bin": "0.9–1.0",
-     "n": 1349,
-     "predicted": 0.948,
-     "observed": 0.976
+     "n": 1613,
+     "predicted": 0.949,
+     "observed": 0.958
     }
    ],
-   "coverage_winter": 0.869,
-   "width_median_winter": 29.9
+   "coverage_winter": 0.875,
+   "width_median_winter": 29.7
   }
  },
  "importance": [
   {
    "feature": "hour",
-   "importance": 11.73,
+   "importance": 11.87,
    "label": {
     "ru": "Время суток",
     "kk": "Тәулік уақыты",
@@ -693,7 +696,7 @@
   },
   {
    "feature": "pm25_7d",
-   "importance": 8.76,
+   "importance": 8.87,
    "label": {
     "ru": "Фон PM2.5 за неделю",
     "kk": "Апталық PM2.5 фоны",
@@ -702,7 +705,7 @@
   },
   {
    "feature": "pm25_now",
-   "importance": 6.98,
+   "importance": 6.74,
    "label": {
     "ru": "Текущий уровень PM2.5",
     "kk": "Қазіргі PM2.5",
@@ -711,7 +714,7 @@
   },
   {
    "feature": "temp_24h",
-   "importance": 6.96,
+   "importance": 6.54,
    "label": {
     "ru": "Средняя температура за сутки",
     "kk": "Тәуліктік орташа температура",
@@ -720,7 +723,7 @@
   },
   {
    "feature": "rh_24h",
-   "importance": 5.7,
+   "importance": 5.19,
    "label": {
     "ru": "Средняя влажность за сутки",
     "kk": "Тәуліктік ылғалдылық",
@@ -728,44 +731,8 @@
    }
   },
   {
-   "feature": "boundary_layer_height",
-   "importance": 5.34,
-   "label": {
-    "ru": "Высота слоя перемешивания",
-    "kk": "Араласу қабатының биіктігі",
-    "en": "Mixing layer height"
-   }
-  },
-  {
-   "feature": "doy_cos",
-   "importance": 5.15,
-   "label": {
-    "ru": "Сезон (зима/лето)",
-    "kk": "Маусым (қыс/жаз)",
-    "en": "Season (winter/summer)"
-   }
-  },
-  {
-   "feature": "doy_sin",
-   "importance": 4.83,
-   "label": {
-    "ru": "Сезон",
-    "kk": "Маусым",
-    "en": "Season"
-   }
-  },
-  {
-   "feature": "precip_24h",
-   "importance": 4.57,
-   "label": {
-    "ru": "Осадки за сутки",
-    "kk": "Тәуліктік жауын",
-    "en": "24h precipitation"
-   }
-  },
-  {
    "feature": "pm25_24h",
-   "importance": 4.47,
+   "importance": 4.62,
    "label": {
     "ru": "PM2.5 за последние сутки",
     "kk": "Соңғы тәуліктегі PM2.5",
@@ -773,17 +740,44 @@
    }
   },
   {
-   "feature": "pressure_change_24h",
-   "importance": 4.42,
+   "feature": "inv_dt",
+   "importance": 4.48,
    "label": {
-    "ru": "Изменение давления",
-    "kk": "Қысымның өзгеруі",
-    "en": "Pressure change"
+    "ru": "Инверсия: тепло на высоте 1,5 км",
+    "kk": "Инверсия: 1,5 км биіктіктегі жылу",
+    "en": "Inversion: warmth at 1.5 km"
+   }
+  },
+  {
+   "feature": "precip_24h",
+   "importance": 4.47,
+   "label": {
+    "ru": "Осадки за сутки",
+    "kk": "Тәуліктік жауын",
+    "en": "24h precipitation"
+   }
+  },
+  {
+   "feature": "doy_sin",
+   "importance": 4.45,
+   "label": {
+    "ru": "Сезон",
+    "kk": "Маусым",
+    "en": "Season"
+   }
+  },
+  {
+   "feature": "doy_cos",
+   "importance": 4.09,
+   "label": {
+    "ru": "Сезон (зима/лето)",
+    "kk": "Маусым (қыс/жаз)",
+    "en": "Season (winter/summer)"
    }
   },
   {
    "feature": "blh_min_12h",
-   "importance": 4.19,
+   "importance": 3.71,
    "label": {
     "ru": "Инверсия (мин. слой перемешивания)",
     "kk": "Инверсия",
@@ -791,8 +785,26 @@
    }
   },
   {
+   "feature": "boundary_layer_height",
+   "importance": 3.69,
+   "label": {
+    "ru": "Высота слоя перемешивания",
+    "kk": "Араласу қабатының биіктігі",
+    "en": "Mixing layer height"
+   }
+  },
+  {
+   "feature": "pressure_change_24h",
+   "importance": 3.18,
+   "label": {
+    "ru": "Изменение давления",
+    "kk": "Қысымның өзгеруі",
+    "en": "Pressure change"
+   }
+  },
+  {
    "feature": "wind_speed_24h",
-   "importance": 3.23,
+   "importance": 3.09,
    "label": {
     "ru": "Средний ветер за сутки",
     "kk": "Тәуліктік орташа жел",
@@ -800,8 +812,17 @@
    }
   },
   {
+   "feature": "inv_dt_max_12h",
+   "importance": 2.98,
+   "label": {
+    "ru": "Самая сильная инверсия за 12 ч",
+    "kk": "12 сағаттағы ең күшті инверсия",
+    "en": "Strongest inversion (12h)"
+   }
+  },
+  {
    "feature": "horizon",
-   "importance": 2.76,
+   "importance": 2.46,
    "label": {
     "ru": "Дальность прогноза",
     "kk": "Болжам қашықтығы",
@@ -809,17 +830,8 @@
    }
   },
   {
-   "feature": "surface_pressure",
-   "importance": 2.41,
-   "label": {
-    "ru": "Атмосферное давление",
-    "kk": "Атмосфералық қысым",
-    "en": "Pressure"
-   }
-  },
-  {
    "feature": "dew_point_2m",
-   "importance": 2.4,
+   "importance": 2.19,
    "label": {
     "ru": "Точка росы",
     "kk": "Шық нүктесі",
@@ -827,17 +839,17 @@
    }
   },
   {
-   "feature": "shortwave_radiation",
-   "importance": 2.07,
+   "feature": "surface_pressure",
+   "importance": 2.11,
    "label": {
-    "ru": "Солнечная радиация",
-    "kk": "Күн радиациясы",
-    "en": "Solar radiation"
+    "ru": "Атмосферное давление",
+    "kk": "Атмосфералық қысым",
+    "en": "Pressure"
    }
   },
   {
    "feature": "temp_change_24h",
-   "importance": 1.8,
+   "importance": 1.81,
    "label": {
     "ru": "Перепад температуры за сутки",
     "kk": "Тәуліктік температура өзгерісі",
@@ -845,8 +857,26 @@
    }
   },
   {
+   "feature": "inv_hours_24h",
+   "importance": 1.79,
+   "label": {
+    "ru": "Часы инверсии за сутки",
+    "kk": "Тәуліктегі инверсия сағаттары",
+    "en": "Inversion hours (24h)"
+   }
+  },
+  {
+   "feature": "shortwave_radiation",
+   "importance": 1.77,
+   "label": {
+    "ru": "Солнечная радиация",
+    "kk": "Күн радиациясы",
+    "en": "Solar radiation"
+   }
+  },
+  {
    "feature": "wind_gusts_10m",
-   "importance": 1.54,
+   "importance": 1.23,
    "label": {
     "ru": "Порывы ветра",
     "kk": "Жел екпіні",
@@ -854,26 +884,8 @@
    }
   },
   {
-   "feature": "temperature_2m",
-   "importance": 1.42,
-   "label": {
-    "ru": "Температура воздуха",
-    "kk": "Ауа температурасы",
-    "en": "Air temperature"
-   }
-  },
-  {
-   "feature": "relative_humidity_2m",
-   "importance": 1.23,
-   "label": {
-    "ru": "Влажность",
-    "kk": "Ылғалдылық",
-    "en": "Humidity"
-   }
-  },
-  {
    "feature": "cloud_cover",
-   "importance": 1.18,
+   "importance": 1.1,
    "label": {
     "ru": "Облачность",
     "kk": "Бұлттылық",
@@ -881,8 +893,17 @@
    }
   },
   {
+   "feature": "relative_humidity_2m",
+   "importance": 1.05,
+   "label": {
+    "ru": "Влажность",
+    "kk": "Ылғалдылық",
+    "en": "Humidity"
+   }
+  },
+  {
    "feature": "snow_24h",
-   "importance": 1.14,
+   "importance": 0.99,
    "label": {
     "ru": "Снег за сутки",
     "kk": "Тәуліктік қар",
@@ -890,17 +911,8 @@
    }
   },
   {
-   "feature": "calm_hours_24h",
-   "importance": 1.13,
-   "label": {
-    "ru": "Часы штиля за сутки",
-    "kk": "Тымық сағаттар",
-    "en": "Calm hours (24h)"
-   }
-  },
-  {
    "feature": "dow",
-   "importance": 1.05,
+   "importance": 0.98,
    "label": {
     "ru": "День недели",
     "kk": "Апта күні",
@@ -908,8 +920,26 @@
    }
   },
   {
+   "feature": "temperature_2m",
+   "importance": 0.96,
+   "label": {
+    "ru": "Температура воздуха",
+    "kk": "Ауа температурасы",
+    "en": "Air temperature"
+   }
+  },
+  {
+   "feature": "calm_hours_24h",
+   "importance": 0.88,
+   "label": {
+    "ru": "Часы штиля за сутки",
+    "kk": "Тымық сағаттар",
+    "en": "Calm hours (24h)"
+   }
+  },
+  {
    "feature": "heating_season",
-   "importance": 0.93,
+   "importance": 0.71,
    "label": {
     "ru": "Отопительный сезон",
     "kk": "Жылыту маусымы",
@@ -917,8 +947,26 @@
    }
   },
   {
+   "feature": "wind_u",
+   "importance": 0.41,
+   "label": {
+    "ru": "Ветер запад–восток",
+    "kk": "Батыс–шығыс желі",
+    "en": "Wind W–E"
+   }
+  },
+  {
+   "feature": "hour_issue",
+   "importance": 0.4,
+   "label": {
+    "ru": "Час выпуска прогноза",
+    "kk": "Болжам шыққан сағат",
+    "en": "Issue hour"
+   }
+  },
+  {
    "feature": "snowfall",
-   "importance": 0.56,
+   "importance": 0.35,
    "label": {
     "ru": "Снегопад",
     "kk": "Қар жауу",
@@ -927,7 +975,7 @@
   },
   {
    "feature": "wind_v",
-   "importance": 0.47,
+   "importance": 0.31,
    "label": {
     "ru": "Ветер юг–север (горный бриз)",
     "kk": "Оңтүстік–солтүстік желі",
@@ -935,35 +983,8 @@
    }
   },
   {
-   "feature": "hour_issue",
-   "importance": 0.46,
-   "label": {
-    "ru": "Час выпуска прогноза",
-    "kk": "Болжам шыққан сағат",
-    "en": "Issue hour"
-   }
-  },
-  {
-   "feature": "wind_u",
-   "importance": 0.44,
-   "label": {
-    "ru": "Ветер запад–восток",
-    "kk": "Батыс–шығыс желі",
-    "en": "Wind W–E"
-   }
-  },
-  {
-   "feature": "precipitation",
-   "importance": 0.26,
-   "label": {
-    "ru": "Осадки",
-    "kk": "Жауын-шашын",
-    "en": "Precipitation"
-   }
-  },
-  {
    "feature": "is_weekend",
-   "importance": 0.19,
+   "importance": 0.18,
    "label": {
     "ru": "Выходной",
     "kk": "Демалыс күні",
@@ -971,8 +992,17 @@
    }
   },
   {
+   "feature": "precipitation",
+   "importance": 0.17,
+   "label": {
+    "ru": "Осадки",
+    "kk": "Жауын-шашын",
+    "en": "Precipitation"
+   }
+  },
+  {
    "feature": "pm25_trend_6h",
-   "importance": 0.15,
+   "importance": 0.11,
    "label": {
     "ru": "Тренд PM2.5 за 6 часов",
     "kk": "PM2.5 трендi (6 сағ)",
@@ -1715,366 +1745,366 @@
    39.1
   ],
   "forecast": [
-   27.9,
-   16.8,
-   17.1,
-   30.1,
-   23.8,
-   31.2,
-   37.6,
-   39.0,
-   26.1,
-   19.4,
-   19.9,
-   33.3,
-   23.3,
-   32.6,
-   39.3,
-   40.5,
-   27.2,
-   20.2,
-   20.6,
-   38.8,
-   30.2,
-   39.4,
-   48.5,
-   42.6,
-   29.2,
-   22.0,
-   21.2,
-   36.0,
-   28.6,
-   38.4,
-   45.5,
-   45.5,
-   36.4,
-   26.2,
-   24.6,
-   38.0,
-   29.0,
-   35.5,
-   47.5,
-   53.8,
-   32.1,
-   27.3,
-   26.9,
-   41.8,
-   26.8,
-   37.2,
-   52.8,
-   53.2,
-   37.4,
-   30.4,
-   27.5,
-   42.5,
-   32.7,
-   40.0,
-   53.3,
-   51.4,
-   33.4,
-   21.9,
-   21.6,
-   42.8,
-   35.1,
-   23.3,
-   40.9,
-   27.0,
-   21.2,
-   18.1,
-   15.3,
-   27.0,
-   22.5,
-   28.9,
-   37.9,
-   39.0,
-   32.1,
-   16.9,
-   15.4,
-   19.6,
-   13.9,
-   20.8,
-   24.3,
-   29.7,
-   24.8,
-   20.7,
-   18.4,
-   42.2,
-   30.9,
-   30.4,
-   42.7,
-   41.3,
-   28.0,
-   23.5,
-   25.3,
-   51.3,
-   48.9,
-   51.7,
-   55.4,
-   55.4,
-   34.6,
-   27.6,
-   30.5,
-   48.4,
-   46.4,
-   46.1,
-   46.6,
-   47.2,
-   29.2,
-   21.3,
-   22.9,
-   41.8,
-   33.0,
-   39.0,
-   43.2,
-   47.7,
-   35.4,
-   25.9,
-   22.2,
-   28.0,
-   14.4,
-   17.3,
-   20.7,
-   22.5,
-   19.2,
-   16.1,
-   17.7,
-   35.4,
-   28.3,
-   34.0,
-   40.3,
-   40.8,
-   28.6,
-   22.5,
-   23.0,
-   41.8,
-   34.8,
-   37.1,
-   32.9,
-   26.0,
-   18.2,
-   15.9,
-   12.8,
-   23.9,
-   16.9,
-   26.3,
-   33.4,
-   36.3,
-   28.1,
-   22.0,
-   23.0,
-   30.1,
-   26.4,
-   36.1,
-   52.1,
-   42.5,
-   31.9,
-   28.1,
-   24.3,
-   42.1,
-   42.2,
-   52.2,
-   48.2,
-   47.0,
-   37.7,
-   25.3,
-   27.1,
-   42.6,
-   30.2,
-   33.7,
-   36.7,
-   34.0,
-   29.3,
-   24.4,
-   23.1,
-   35.3,
-   25.2,
-   36.6,
-   48.5,
-   42.7,
-   36.3,
-   24.3,
-   25.8,
-   40.5,
-   37.7,
-   36.8,
-   49.9,
-   49.3,
-   36.5,
-   25.8,
-   24.4,
-   46.8,
-   40.8,
-   44.7,
-   52.4,
-   52.7,
-   31.4,
-   23.6,
-   25.2,
-   45.8,
-   44.4,
-   48.0,
-   47.7,
-   46.5,
-   34.3,
-   25.0,
-   26.3,
-   44.8,
-   44.4,
-   49.9,
-   46.9,
-   41.1,
-   30.2,
-   21.5,
-   22.7,
-   33.2,
    27.8,
-   31.4,
-   48.9,
-   48.4,
-   37.2,
-   23.8,
-   22.4,
-   43.0,
-   41.3,
-   42.6,
-   48.7,
-   46.1,
-   29.1,
-   20.0,
-   21.3,
-   42.5,
-   36.9,
-   41.8,
-   42.2,
-   40.7,
-   29.6,
-   23.0,
-   23.7,
-   47.5,
-   47.6,
-   49.6,
-   51.9,
-   53.4,
-   37.8,
-   26.3,
-   23.6,
-   45.0,
-   46.1,
-   48.6,
-   42.0,
-   31.2,
-   14.8,
-   15.5,
-   15.8,
-   19.0,
-   17.5,
-   20.0,
-   20.0,
-   30.4,
-   25.9,
-   22.9,
-   24.3,
-   35.3,
-   33.1,
-   34.4,
-   44.6,
-   40.2,
-   22.9,
-   16.9,
-   17.7,
-   36.1,
-   29.1,
-   37.0,
-   40.5,
-   36.1,
-   27.2,
-   20.5,
-   18.8,
-   34.2,
-   25.8,
-   32.7,
-   44.9,
-   36.5,
-   31.4,
-   24.0,
-   22.1,
-   35.8,
-   26.3,
-   25.9,
-   36.7,
-   43.1,
-   28.2,
-   22.1,
-   20.3,
-   37.5,
-   31.4,
-   39.9,
-   42.7,
-   48.8,
-   29.2,
-   22.2,
-   22.3,
-   44.2,
-   32.4,
-   34.6,
-   46.2,
-   47.5,
+   17.2,
+   17.3,
    31.3,
-   24.9,
-   23.4,
-   37.7,
-   29.4,
-   31.4,
-   40.0,
-   38.6,
-   27.5,
-   20.3,
-   20.2,
-   33.3,
-   31.3,
-   33.8,
-   38.5,
-   38.4,
-   28.8,
-   20.7,
-   20.6,
-   40.3,
-   38.4,
-   44.5,
-   50.9,
-   45.6,
-   30.9,
-   23.3,
-   24.9,
-   41.4,
-   39.7,
-   45.1,
-   49.8,
-   48.2,
+   24.4,
    33.4,
-   23.8,
-   22.1,
-   45.0,
-   36.4,
    38.7,
-   37.8,
-   40.1,
-   27.3,
+   40.0,
+   26.0,
+   18.5,
+   19.7,
+   33.6,
+   25.6,
+   34.4,
+   38.9,
+   39.4,
+   26.0,
+   19.1,
+   20.4,
+   40.7,
+   32.2,
+   42.2,
+   49.3,
+   42.5,
+   29.3,
    22.4,
-   21.0,
-   37.9,
+   21.2,
+   37.6,
+   31.0,
+   39.7,
+   45.3,
+   45.4,
+   32.1,
+   26.0,
+   23.9,
+   39.6,
+   29.2,
+   38.0,
+   51.2,
+   52.5,
+   34.7,
+   28.3,
+   28.5,
+   45.6,
+   27.6,
+   40.5,
+   52.0,
+   50.6,
+   33.8,
+   28.0,
+   25.6,
+   40.7,
+   32.6,
+   42.3,
+   48.5,
+   46.1,
+   30.9,
+   19.9,
+   20.8,
+   41.3,
+   31.9,
+   26.3,
+   38.8,
+   24.9,
+   22.4,
+   19.3,
+   17.0,
+   29.3,
+   26.0,
+   29.8,
+   36.1,
+   38.0,
+   30.0,
+   13.9,
+   14.7,
+   18.7,
+   17.1,
+   18.1,
+   31.8,
    33.7,
-   40.3,
-   45.1,
+   24.4,
+   19.6,
+   17.2,
+   38.5,
+   29.5,
+   32.1,
+   40.6,
+   40.0,
+   28.2,
+   22.9,
+   24.7,
+   48.2,
+   41.2,
+   46.1,
+   48.5,
+   48.1,
+   32.1,
+   24.3,
+   25.4,
+   46.4,
+   42.8,
+   44.2,
+   43.9,
+   44.6,
+   27.6,
+   19.7,
+   20.4,
+   38.6,
+   31.2,
+   38.0,
+   45.3,
+   42.2,
+   32.6,
+   24.6,
+   23.5,
+   26.6,
+   17.9,
+   18.3,
+   20.1,
+   26.9,
+   23.0,
+   18.6,
+   19.3,
+   36.6,
+   30.3,
+   37.8,
+   40.6,
+   40.6,
+   29.8,
+   22.3,
+   22.6,
+   42.8,
+   37.2,
+   40.6,
+   37.2,
+   34.1,
+   23.2,
+   20.2,
+   18.6,
+   29.0,
+   23.4,
+   32.1,
+   39.3,
+   39.3,
+   33.6,
+   27.2,
+   26.6,
+   34.1,
+   29.1,
+   37.7,
+   54.1,
+   46.6,
+   31.8,
+   25.6,
+   24.5,
+   41.8,
+   38.9,
+   49.8,
+   47.6,
+   47.1,
+   33.3,
+   24.7,
+   26.2,
+   39.3,
+   29.6,
+   32.9,
+   36.3,
+   28.5,
+   29.1,
+   24.8,
+   28.4,
+   37.7,
+   28.2,
+   35.6,
+   47.8,
+   42.4,
    41.6,
-   28.6,
+   32.3,
+   31.0,
+   36.8,
+   36.2,
+   38.1,
+   49.8,
+   46.3,
+   33.2,
+   22.8,
+   22.9,
+   44.3,
+   42.7,
+   46.1,
+   51.7,
+   49.6,
+   30.3,
+   21.3,
+   22.9,
+   41.5,
+   40.9,
+   46.1,
+   44.2,
+   44.5,
+   32.2,
+   23.0,
+   26.7,
+   44.7,
+   44.1,
+   47.1,
+   43.1,
+   40.8,
+   31.4,
+   21.8,
+   23.1,
+   33.8,
+   29.2,
+   36.8,
+   49.1,
+   44.8,
+   36.1,
+   22.6,
+   20.6,
+   40.7,
+   38.1,
+   42.9,
+   46.5,
+   45.6,
+   28.3,
+   19.6,
+   20.4,
+   44.7,
+   37.5,
+   44.0,
+   42.0,
+   41.9,
+   29.3,
+   23.1,
+   23.7,
+   43.0,
+   44.3,
+   50.4,
+   48.0,
+   52.6,
+   36.5,
+   25.2,
+   22.7,
+   43.9,
+   49.7,
+   46.8,
+   44.0,
+   39.0,
+   18.7,
+   17.3,
+   17.8,
+   20.6,
+   16.8,
+   16.3,
+   19.4,
+   23.1,
+   26.1,
+   21.8,
+   23.7,
+   33.7,
+   34.5,
+   35.5,
+   44.1,
+   38.3,
+   22.4,
+   17.2,
+   17.2,
+   35.2,
+   29.1,
+   37.9,
+   40.0,
+   38.0,
+   27.9,
+   19.7,
+   21.0,
+   35.9,
+   27.8,
+   31.6,
+   47.5,
+   43.3,
+   32.9,
+   27.0,
+   26.4,
+   37.9,
+   23.6,
+   23.1,
+   32.3,
+   42.4,
+   31.0,
+   22.7,
+   21.6,
+   37.0,
+   32.3,
+   39.7,
+   41.2,
+   49.2,
+   28.4,
+   22.6,
+   21.9,
+   44.3,
+   35.7,
+   37.2,
+   46.2,
+   45.4,
+   29.9,
+   22.5,
+   21.4,
+   36.7,
+   32.7,
+   33.6,
+   40.8,
+   41.3,
+   27.5,
+   19.0,
+   20.6,
+   35.2,
+   34.3,
+   39.2,
+   46.0,
+   40.0,
+   29.1,
+   21.3,
+   21.4,
+   40.3,
+   39.4,
+   47.4,
+   48.5,
+   46.6,
+   31.2,
+   23.9,
+   23.6,
+   43.1,
+   38.5,
+   47.0,
+   46.7,
+   47.0,
+   32.1,
+   22.5,
+   22.8,
+   47.2,
+   35.8,
+   37.0,
+   41.6,
+   42.5,
+   29.4,
+   22.6,
+   21.6,
+   38.8,
+   35.8,
+   44.1,
+   43.3,
+   41.4,
+   30.2,
    22.6,
    22.2,
-   34.0,
-   29.4,
-   32.7,
-   37.4,
-   41.4
+   35.4,
+   31.1,
+   34.7,
+   40.0,
+   41.3
   ],
   "persistence": [
    17.5,
@@ -2549,5 +2579,5 @@
    25.7
   ]
  },
- "train_seconds": 254.4
+ "train_seconds": 334.6
 }

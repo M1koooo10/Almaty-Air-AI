@@ -48,7 +48,7 @@ DECAY_TAU_H = 18.0       # характерное время затухания 
 
 FACTOR_GROUPS = {
     "wind": ["wind_speed_10m", "wind_gusts_10m", "wind_u", "wind_v", "wind_speed_24h", "calm_hours_24h"],
-    "inversion": ["boundary_layer_height", "blh_min_12h"],
+    "inversion": ["boundary_layer_height", "blh_min_12h", "inv_dt", "inv_dt_max_12h", "inv_hours_24h"],
     "temperature": ["temperature_2m", "temp_24h", "temp_change_24h", "dew_point_2m"],
     "humidity": ["relative_humidity_2m", "rh_24h", "precipitation", "precip_24h", "snowfall", "snow_24h", "cloud_cover"],
     "pressure": ["surface_pressure", "pressure_change_24h"],
