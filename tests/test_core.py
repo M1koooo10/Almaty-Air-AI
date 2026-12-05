@@ -9,12 +9,14 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from airai import blend  # noqa: E402
-from airai.aqi import category, pm25_to_aqi  # noqa: E402
-from airai.config import MODELS_DIR, WEATHER_VARS  # noqa: E402
-from airai.features import FEATURES, calendar_features, heating_season, state_features, weather_features  # noqa: E402
-from airai.forecast import district_ratio, ratio_weight  # noqa: E402
-from airai.geo import district_of  # noqa: E402
+from datetime import UTC
+
+from airai import blend
+from airai.aqi import category, pm25_to_aqi
+from airai.config import MODELS_DIR, WEATHER_VARS
+from airai.features import FEATURES, calendar_features, heating_season, state_features, weather_features
+from airai.forecast import district_ratio, ratio_weight
+from airai.geo import district_of
 
 
 @pytest.mark.parametrize("pm,aqi,cat", [
@@ -52,9 +54,9 @@ def test_feature_pipeline_shapes():
 
 def test_sensor_correction_is_bounded():
     sensors = [{"pm25": 300.0, "district": "almaly"}] * 5
-    ratio, level, n = district_ratio(sensors, "almaly", city_median=30.0, cams_now=10.0)
+    ratio, _level, n = district_ratio(sensors, "almaly", city_median=30.0, cams_now=10.0)
     assert ratio == 4.0 and n == 5  # обрезано сверху
-    ratio, level, n = district_ratio([], "medeu", city_median=None, cams_now=10.0)
+    ratio, _level, n = district_ratio([], "medeu", city_median=None, cams_now=10.0)
     assert ratio == 1.0
     w = ratio_weight(np.array([1, 24, 72]))
     assert w[0] > w[1] > w[2] >= 0.35
@@ -92,7 +94,7 @@ def test_blend_fit_uses_persistence_when_it_is_exact():
 def test_model_predicts_more_pollution_in_calm_frosty_winter():
     from airai.forecast import load_model
     m = load_model()
-    base = {f: 0.0 for f in FEATURES}
+    base = dict.fromkeys(FEATURES, 0.0)
     base.update(pm25_now=30, pm25_24h=30, pm25_7d=30, horizon=12, hour=20, hour_issue=8, doy_sin=0.17, doy_cos=0.98,
                 heating_season=1, surface_pressure=930, relative_humidity_2m=80, rh_24h=80)
     calm = {**base, "temperature_2m": -15, "temp_24h": -12, "wind_speed_10m": 1, "wind_speed_24h": 2,
@@ -110,7 +112,7 @@ def test_model_predicts_more_pollution_in_calm_frosty_winter():
 def _fake_forecast(issue: str, sensors_pm: float, fc_pm: float, model_pm: float, ratio: float = 1.0) -> dict:
     from datetime import datetime, timedelta, timezone
     gen = datetime.fromisoformat(issue).replace(tzinfo=timezone(timedelta(hours=5))) + timedelta(minutes=20)
-    ts = gen.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+    ts = gen.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S.000Z")
     return {
         "issue_time": issue, "generated_at": gen.isoformat(timespec="minutes"),
         "city": {"cams_now": 10.0, "cams_ok": True, "sensors_total": 4, "sensors_listed": 4},
@@ -236,6 +238,7 @@ def test_archive_corrects_legacy_raw_records(tmp_path):
 def _quantiles_of_lognormal(mu, sigma):
     """Точные квантили log1p(y) для y = expm1(N(mu, sigma)) на уровнях intervals.LEVELS."""
     from statistics import NormalDist
+
     from airai.intervals import LEVELS
     z = np.array([NormalDist().inv_cdf(a) for a in LEVELS])
     return mu[:, None] + sigma * z[None, :]
@@ -248,7 +251,7 @@ def test_conformal_shift_restores_target_coverage():
     mu, h = rng.uniform(1, 4, n), rng.integers(1, 73, n)
     y = np.expm1(rng.normal(mu, 0.6))
     Q = _quantiles_of_lognormal(mu, 0.3)  # модель слишком уверена: интервал вдвое уже
-    lo, hi = intervals.interval(Q, h, {g: 0.0 for g in range(4)})
+    lo, hi = intervals.interval(Q, h, dict.fromkeys(range(4), 0.0))
     assert np.mean((y >= lo) & (y <= hi)) < 0.6
     shift = intervals.fit_shift(Q, y, h)
     y2 = np.expm1(rng.normal(mu, 0.6))  # новые данные из того же распределения
@@ -273,7 +276,7 @@ def test_interval_evaluation_reports_coverage_and_skill():
     mu, h = rng.uniform(1.5, 4.5, n), rng.integers(1, 73, n)
     y = np.expm1(rng.normal(mu, 0.5))
     Q = _quantiles_of_lognormal(mu, 0.5)  # идеально откалиброванная модель
-    rep = intervals.evaluate(Q, y, h, {g: 0.0 for g in range(4)}, point=np.expm1(mu),
+    rep = intervals.evaluate(Q, y, h, dict.fromkeys(range(4), 0.0), point=np.expm1(mu),
                              base_rate=float(np.mean(y >= intervals.USG_THRESHOLD)))
     assert abs(rep["coverage"] - 0.8) < 0.03 and rep["brier_skill"] > 0.3
     assert all(abs(r["predicted"] - r["observed"]) < 0.1 for r in rep["reliability"] if r["n"] > 200)
@@ -356,6 +359,7 @@ def test_bot_subscription_flow_and_privacy():
 
 def test_bot_alert_once_per_episode_then_clear():
     from datetime import datetime
+
     from airai import notify
     api = FakeTelegram()
     state = {"subs": {"1": {"d": "almaly", "lang": "en"}, "2": {"d": "medeu", "lang": "ru"}}}
@@ -374,6 +378,7 @@ def test_bot_alert_once_per_episode_then_clear():
 
 def test_bot_removes_blocked_users():
     from datetime import datetime
+
     from airai import notify
     state = {"subs": {"1": {"d": "almaly", "lang": "ru"}}}
     stats = notify.notify_all(state, FakeTelegram(blocked={"1"}), _bot_forecast([0.9] * 10), datetime(2026, 12, 5, 13))
@@ -382,6 +387,7 @@ def test_bot_removes_blocked_users():
 
 def test_bot_state_is_encrypted(tmp_path):
     from cryptography.fernet import Fernet
+
     from airai.notify import StateStore
     key = Fernet.generate_key()
     st = StateStore(tmp_path / "state.enc", key)
@@ -389,7 +395,8 @@ def test_bot_state_is_encrypted(tmp_path):
     raw = (tmp_path / "state.enc").read_bytes()
     assert b"123456789" not in raw and b"almaly" not in raw        # в файле нет открытых данных
     assert st.load()["subs"]["123456789"]["d"] == "almaly"
-    with pytest.raises(Exception):
+    from cryptography.fernet import InvalidToken
+    with pytest.raises(InvalidToken):
         StateStore(tmp_path / "state.enc", Fernet.generate_key()).load()  # чужим ключом не прочитать
 
 
@@ -439,6 +446,7 @@ class _SlowSource:
 
 def test_cache_answers_immediately_and_refreshes_in_background(tmp_path):
     import time as _t
+
     from api.cache import ForecastCache
     src = _SlowSource()
     c = ForecastCache(src, snapshot=_snapshot_file(tmp_path))
@@ -475,6 +483,7 @@ def test_cache_keeps_last_data_when_sources_fail(tmp_path):
 
 def _api_client(monkeypatch, tmp_path, fail=False):
     from fastapi.testclient import TestClient
+
     import api.main as m
     from api.cache import ForecastCache
     src = _SlowSource(fail=fail)
@@ -520,9 +529,9 @@ def _watchdog():
 
 
 def test_watchdog_age_and_decision():
-    from datetime import datetime, timezone
+    from datetime import datetime
     w = _watchdog()
-    now = datetime(2026, 12, 5, 13, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 5, 13, 0, tzinfo=UTC)
     assert w.forecast_age_min("2026-12-05T17:30+05:00", now) == pytest.approx(30)   # 12:30 UTC — учёт пояса
     assert w.forecast_age_min(None, now) is None and w.forecast_age_min("мусор", now) is None
     assert w.should_dispatch(30, 0, 200)[0] is False                    # свежий — не трогаем

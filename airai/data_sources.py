@@ -7,6 +7,7 @@
 """
 from __future__ import annotations
 
+import http.client
 import json
 import time
 import urllib.parse
@@ -35,7 +36,9 @@ def _get_json(url: str, params: dict | None = None, retries: int = 4, timeout: i
             req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
             with urllib.request.urlopen(req, timeout=timeout) as r:
                 return json.loads(r.read())
-        except Exception as e:  # сеть может моргнуть — повторяем с паузой
+        # сеть может моргнуть — повторяем с паузой. OSError покрывает таймауты, обрывы и HTTP-ошибки urllib,
+        # ValueError — битый JSON. Ошибки в нашем коде (TypeError, KeyError…) не прячем за повторами.
+        except (OSError, ValueError, http.client.HTTPException) as e:
             last = e
             time.sleep(2 * (attempt + 1))
     raise RuntimeError(f"Не удалось получить {url}: {last}")
@@ -134,7 +137,7 @@ def weather_forecast_archive(lat: float, lon: float, start: date, end: date, lea
         hf = _hourly_frame(q)
         # уровней давления в Previous Runs нет: инверсия, как и высота слоя перемешивания, — короткой заблаговременности
         parts.append(df.join(hf[sorted(NO_PREVIOUS_RUNS)]).join(_inversion(hf)))
-    return pd.concat(parts).sort_index()[WEATHER_VARS + ["inversion_dt"]]
+    return pd.concat(parts).sort_index()[[*WEATHER_VARS, "inversion_dt"]]
 
 
 def weather_forecast(points: list[tuple[float, float]], past_days: int = 3, days: int = 4) -> list[pd.DataFrame]:
@@ -142,7 +145,7 @@ def weather_forecast(points: list[tuple[float, float]], past_days: int = 3, days
     p = _get_json(FORECAST_URL, {
         "latitude": ",".join(str(a) for a, _ in points),
         "longitude": ",".join(str(b) for _, b in points),
-        "hourly": ",".join(WEATHER_VARS + ["temperature_850hPa"]), "timezone": TIMEZONE,
+        "hourly": ",".join([*WEATHER_VARS, "temperature_850hPa"]), "timezone": TIMEZONE,
         "past_days": past_days, "forecast_days": days,
     })
     if isinstance(p, dict):

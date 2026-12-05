@@ -18,12 +18,12 @@ from fastapi.staticfiles import StaticFiles
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from airai import __version__  # noqa: E402
-from airai.aqi import category, pm25_to_aqi  # noqa: E402
-from airai.config import MODELS_DIR, WEB_DIR  # noqa: E402
-from airai.forecast import make_forecast  # noqa: E402
-from airai.geo import districts_geojson  # noqa: E402
-from api.cache import ForecastCache  # noqa: E402
+from airai import __version__
+from airai.aqi import category, pm25_to_aqi
+from airai.config import MODELS_DIR, WEB_DIR
+from airai.forecast import make_forecast
+from airai.geo import districts_geojson
+from api.cache import ForecastCache
 
 CACHE_TTL = 30 * 60  # прогноз пересчитываем не чаще раза в 30 минут
 SNAPSHOT = WEB_DIR / "data" / "forecast.json"

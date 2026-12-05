@@ -240,6 +240,7 @@ python scripts/fetch_history.py     # история погоды и PM2.5 + а�
 python -m airai.train               # обучение, веса гибрида, метрики (~1–2 мин)
 python scripts/build_static.py      # прогноз и данные для сайта в web/data/
 python -m pytest                    # тесты
+ruff check .                        # линтер (настройки — ruff.toml; в CI — .github/workflows/lint.yml)
 ```
 
 Workflow `.github/workflows/retrain.yml` повторяет это раз в месяц.

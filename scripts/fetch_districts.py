@@ -15,7 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from airai.config import DISTRICTS, USER_AGENT  # noqa: E402
+from airai.config import DISTRICTS, USER_AGENT
 
 OUT = ROOT / "data" / "almaty_districts.geojson"
 

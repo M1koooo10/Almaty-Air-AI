@@ -24,7 +24,7 @@ class Telegram:
         except urllib.error.HTTPError as e:  # в тексте ошибки — только код и описание Telegram, без URL с токеном
             try:
                 body = json.loads(e.read())
-            except Exception:
+            except ValueError:  # тело ответа — не JSON
                 body = {"ok": False, "error_code": e.code, "description": "HTTP error"}
         except urllib.error.URLError as e:
             raise TelegramError(f"{method}: сеть недоступна ({e.reason})") from None

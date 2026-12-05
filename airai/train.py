@@ -24,7 +24,9 @@ from catboost import CatBoostRegressor, Pool
 
 from . import blend, intervals, modeling
 from .aqi import category
-from .config import FORECAST_LEAD_DAYS, MODELS_DIR, RAW_DIR, TEST_START as _TEST_START, VAL_START as _VAL_START, WEB_DIR
+from .config import FORECAST_LEAD_DAYS, MODELS_DIR, RAW_DIR, WEB_DIR
+from .config import TEST_START as _TEST_START
+from .config import VAL_START as _VAL_START
 from .features import FEATURE_LABELS, FEATURES, WEATHER_FEATURES, calendar_features, state_frame, weather_features
 
 HORIZONS = [1, 2, 3, 4, 6, 8, 10, 12, 15, 18, 21, 24, 30, 36, 42, 48, 54, 60, 66, 72]
@@ -35,17 +37,17 @@ TEST_START = pd.Timestamp(_TEST_START)
 # DeprecationWarning (в будущих версиях NumPy — ошибка). Сейчас pandas 3, форма оставлена как надёжная.
 GAP = pd.Timedelta(72, unit="h")  # зазор между выборками, чтобы цели не пересекались
 
-PARAMS = dict(
-    loss_function=modeling.LOSS,  # Tweedie на самом PM2.5 (раньше log1p + RMSE занижал пики), см. airai/modeling.py
-    iterations=3000,
-    learning_rate=0.03,  # подобрано на валидации (2025-01..2025-08), см. README
-    depth=6,
-    l2_leaf_reg=6,
-    random_seed=42,
-    thread_count=-1,
-    verbose=250,
-    allow_writing_files=False,
-)
+PARAMS = {
+    "loss_function": modeling.LOSS,  # Tweedie на самом PM2.5 (раньше log1p + RMSE занижал пики), см. airai/modeling.py
+    "iterations": 3000,
+    "learning_rate": 0.03,  # подобрано на валидации (2025-01..2025-08), см. README
+    "depth": 6,
+    "l2_leaf_reg": 6,
+    "random_seed": 42,
+    "thread_count": -1,
+    "verbose": 250,
+    "allow_writing_files": False,
+}
 
 # Контроль качества при переобучении: новая модель не публикуется, если на том же тестовом окне
 # её MAE хуже прежней более чем на MAX_DEGRADATION или она не лучше простых базовых методов.
@@ -100,9 +102,9 @@ def metrics(y: np.ndarray, p: np.ndarray) -> dict:
         "mae": round(float(np.mean(np.abs(err))), 2),
         "rmse": round(float(np.sqrt(np.mean(err ** 2))), 2),
         "r2": round(1 - ss_res / ss_tot, 3),
-        "aqi_category_accuracy": round(float(np.mean([a == b for a, b in zip(cat_true, cat_pred)])), 3),
+        "aqi_category_accuracy": round(float(np.mean([a == b for a, b in zip(cat_true, cat_pred, strict=True)])), 3),
         "aqi_category_macro_f1": round(macro_f1(cat_true, cat_pred), 3),
-        "n": int(len(y)),
+        "n": len(y),
     }
 
 
@@ -111,9 +113,9 @@ def macro_f1(true: list, pred: list) -> float:
     labels = sorted(set(true) | set(pred))
     f1s = []
     for c in labels:
-        tp = sum(1 for a, b in zip(true, pred) if a == c and b == c)
-        fp = sum(1 for a, b in zip(true, pred) if a != c and b == c)
-        fn = sum(1 for a, b in zip(true, pred) if a == c and b != c)
+        tp = sum(1 for a, b in zip(true, pred, strict=True) if a == c and b == c)
+        fp = sum(1 for a, b in zip(true, pred, strict=True) if a != c and b == c)
+        fn = sum(1 for a, b in zip(true, pred, strict=True) if a == c and b != c)
         p = tp / (tp + fp) if tp + fp else 0.0
         r = tp / (tp + fn) if tp + fn else 0.0
         f1s.append(2 * p * r / (p + r) if p + r else 0.0)
@@ -233,8 +235,8 @@ def _step_summary(gate: dict, fw_eval: dict | None) -> None:
         lines.append(f"| {c['check']} | {'✅' if c['passed'] else '❌'} | {details} |")
     if fw_eval:
         o = fw_eval["overall"]
-        lines += ["", f"MAE гибрида на прогнозной погоде: **{o['hybrid']['mae']}** "
-                      f"(при идеально известной погоде {o['hybrid_ideal_weather']['mae']})"]
+        lines += ["", (f"MAE гибрида на прогнозной погоде: **{o['hybrid']['mae']}** "
+                       f"(при идеально известной погоде {o['hybrid_ideal_weather']['mae']})")]
     with open(path, "a", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")
 
@@ -347,7 +349,7 @@ def main(argv: list[str] | None = None) -> None:
 
     imp = final.get_feature_importance(type="PredictionValuesChange")
     importance = sorted(
-        ({"feature": f, "importance": round(float(v), 2), "label": FEATURE_LABELS[f]} for f, v in zip(FEATURES, imp)),
+        ({"feature": f, "importance": round(float(v), 2), "label": FEATURE_LABELS[f]} for f, v in zip(FEATURES, imp, strict=True)),
         key=lambda r: -r["importance"],
     )
     monthly = df["pm25"].resample("MS").mean().round(1)
@@ -358,7 +360,7 @@ def main(argv: list[str] | None = None) -> None:
         "trained_at": datetime.now().isoformat(timespec="seconds"),
         "data_period": [str(df.index.min().date()), str(df.index.max().date())],
         "hours_of_data": int(df["pm25"].notna().sum()),
-        "training_rows": int(len(data)),
+        "training_rows": len(data),
         "features": FEATURES,
         "n_features": len(FEATURES),
         "horizons": HORIZONS,

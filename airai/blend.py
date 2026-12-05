@@ -26,7 +26,7 @@ BLEND_FILE = MODELS_DIR / "blend.json"
 def fit_weights(horizon: np.ndarray, persistence: np.ndarray, model: np.ndarray, y: np.ndarray) -> dict[int, float]:
     """Подбор w(h) по минимуму MAE для каждого горизонта h ≤ BLEND_MAX_H."""
     weights: dict[int, float] = {}
-    for h in sorted(set(int(x) for x in horizon)):
+    for h in sorted({int(x) for x in horizon}):
         if h > BLEND_MAX_H:
             continue
         m = horizon == h

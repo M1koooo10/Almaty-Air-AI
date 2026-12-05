@@ -17,8 +17,8 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from airai.config import FORECAST_LEAD_DAYS, HISTORY_START, RAW_DIR, TEST_START  # noqa: E402
-from airai.data_sources import pm25_history, weather_forecast_archive, weather_history  # noqa: E402
+from airai.config import FORECAST_LEAD_DAYS, HISTORY_START, RAW_DIR, TEST_START
+from airai.data_sources import pm25_history, weather_forecast_archive, weather_history
 
 CITY = (43.25, 76.92)  # центр города, ячейка CAMS накрывает всю застройку
 

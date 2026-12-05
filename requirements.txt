@@ -8,3 +8,4 @@ tzdata==2026.6
 pytest==9.2.0
 cryptography==51.0.1
 httpx2==2.18.0  # для тестов API (Starlette TestClient; httpx там устарел)
+ruff==0.17.6  # линтер (ruff check .), настройки — ruff.toml

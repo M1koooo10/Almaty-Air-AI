@@ -15,9 +15,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from airai.archive import load_records, save_record, verify  # noqa: E402
-from airai.config import WEB_DIR  # noqa: E402
-from airai.forecast import DECAY_FLOOR, DECAY_TAU_H  # noqa: E402
+from airai.archive import load_records, save_record, verify
+from airai.config import WEB_DIR
+from airai.forecast import DECAY_FLOOR, DECAY_TAU_H
 
 
 def main() -> None:

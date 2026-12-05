@@ -19,7 +19,7 @@ import os
 import sys
 import urllib.error
 import urllib.request
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 API = "https://api.github.com"
 DEFAULT_MAX_AGE_MIN = 200
@@ -34,7 +34,7 @@ def forecast_age_min(generated_at: str | None, now: datetime) -> float | None:
     except ValueError:
         return None
     if t.tzinfo is None:
-        t = t.replace(tzinfo=timezone.utc)
+        t = t.replace(tzinfo=UTC)
     return (now - t).total_seconds() / 60
 
 
@@ -95,7 +95,7 @@ def main() -> None:
     ref = os.environ.get("FORECAST_REF", "main")
 
     gh = GitHub(token, repo)
-    age = forecast_age_min(gh.latest_generated_at(), datetime.now(timezone.utc))
+    age = forecast_age_min(gh.latest_generated_at(), datetime.now(UTC))
     go, why = should_dispatch(age, gh.active_runs(workflow), max_age)
     print(("ЗАПУСК прогноза: " if go else "Ничего не делаем: ") + why)
     if go and not args.dry_run:

@@ -153,13 +153,13 @@ def make_forecast(now: datetime | None = None) -> dict:
         cams = pm25_recent(*CITY, past_days=STATE_HISTORY_DAYS)["pm25"].interpolate(limit=3)
         cams_hist = cams.loc[:t0].dropna()
         cams_ok = len(cams_hist) >= 24
-    except Exception:
+    except Exception:  # noqa: BLE001 — любой сбой CAMS: прогноз продолжается по датчикам (cams_ok=False на сайте)
         cams_ok = False
 
     # 3. Живые датчики
     try:
         sensors, sensors_listed = airgradient_almaty()
-    except Exception:
+    except Exception:  # noqa: BLE001 — без датчиков прогноз всё равно строится по CAMS
         sensors, sensors_listed = [], 0
     # pm02 в API AirGradient сырой: поправка EPA на влажность и завышение недорогих датчиков (airai/sensors.py)
     correct_sensors(sensors)
@@ -181,7 +181,7 @@ def make_forecast(now: datetime | None = None) -> dict:
 
     districts_out = []
     all_series = []
-    for d, w in zip(DISTRICTS, weather):
+    for d, w in zip(DISTRICTS, weather, strict=True):  # меньше погодных рядов, чем районов, — ошибка, а не тихий пропуск района
         X = assemble_features(w, cams_hist, t0, horizons)
         base_pred = blend.apply(horizons, state["pm25_now"], modeling.predict(model, X), weights)
 

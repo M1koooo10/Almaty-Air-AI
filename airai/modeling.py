@@ -10,7 +10,7 @@
 from __future__ import annotations
 
 import numpy as np
-from catboost import CatBoostRegressor
+from catboost import CatBoostError, CatBoostRegressor
 
 LOSS = "Tweedie:variance_power=1.5"
 
@@ -23,7 +23,7 @@ def target(y) -> np.ndarray:
 def _loss_of(model: CatBoostRegressor) -> str:
     try:
         return str(model.get_all_params().get("loss_function", ""))
-    except Exception:  # модель не обучена / не загружена
+    except CatBoostError:  # модель не обучена / не загружена
         return str(model.get_params().get("loss_function", ""))
 
 

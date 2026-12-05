@@ -23,8 +23,8 @@ from zoneinfo import ZoneInfo
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from airai import notify  # noqa: E402
-from airai.config import TIMEZONE, WEB_DIR  # noqa: E402
+from airai import notify
+from airai.config import TIMEZONE, WEB_DIR
 
 MAX_FORECAST_AGE_H = 12  # по устаревшему прогнозу уведомления не рассылаем
 MAX_UPDATE_BATCHES = 20
@@ -75,7 +75,7 @@ def cmd_run(args) -> None:
             try:
                 notify.handle_update(upd, state, api, fc, site)
                 handled += 1
-            except Exception as e:  # одно кривое сообщение не должно ломать бота
+            except Exception as e:  # noqa: BLE001 — одно кривое сообщение не должно ломать бота для всех
                 print("update error:", type(e).__name__, e)
             state["offset"] = upd["update_id"] + 1
         save_if_changed()  # после каждой пачки: offset не даст обработать команды дважды

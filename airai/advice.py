@@ -6,7 +6,7 @@
 """
 from __future__ import annotations
 
-from typing import Sequence
+from collections.abc import Sequence
 
 DAY_START_H = 7   # окно начинается не раньше 07:00 …
 DAY_END_H = 22    # … и заканчивается не позже 22:00

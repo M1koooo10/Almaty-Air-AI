@@ -14,9 +14,9 @@ from __future__ import annotations
 import json
 import threading
 import time
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
-from typing import Callable
 
 
 class ForecastCache:
@@ -56,7 +56,7 @@ class ForecastCache:
                 self.last_attempt = self._clock()
             try:
                 data = self._fetch()
-            except Exception as e:  # сеть/источники недоступны — остаёмся на прежних данных
+            except Exception as e:  # noqa: BLE001 — любой сбой расчёта: остаёмся на прежних данных, ошибка видна в статусе
                 with self._state_lock:
                     self.last_error = f"{type(e).__name__}: {e}"[:300]
                 return False
