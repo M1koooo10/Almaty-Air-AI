@@ -31,7 +31,9 @@ HORIZONS = [1, 2, 3, 4, 6, 8, 10, 12, 15, 18, 21, 24, 30, 36, 42, 48, 54, 60, 66
 ISSUE_EVERY_H = 3
 VAL_START = pd.Timestamp(_VAL_START)
 TEST_START = pd.Timestamp(_TEST_START)
-GAP = pd.Timedelta(hours=72)  # зазор между выборками, чтобы цели не пересекались
+# Интервалы — через Timedelta(n, unit="h"): форма Timedelta(hours=n) с NumPy 2.5 и pandas 2.2 даёт
+# DeprecationWarning, который в будущих версиях NumPy станет ошибкой.
+GAP = pd.Timedelta(72, unit="h")  # зазор между выборками, чтобы цели не пересекались
 
 PARAMS = dict(
     loss_function="RMSE",
@@ -74,7 +76,7 @@ def build_dataset(df: pd.DataFrame) -> pd.DataFrame:
 
     parts = []
     for h in HORIZONS:
-        tgt_time = issue.index + pd.Timedelta(hours=int(h))
+        tgt_time = issue.index + pd.Timedelta(int(h), unit="h")
         part = issue.copy()
         part["horizon"] = h
         part[X_t.columns] = X_t.reindex(tgt_time).to_numpy()
@@ -345,7 +347,7 @@ def main(argv: list[str] | None = None) -> None:
             "train": f"{train['t_target'].min().date()} → {train['t_target'].max().date()}",
             "validation": f"{val['t_target'].min().date()} → {val['t_target'].max().date()}",
             "test": f"{test['t_target'].min().date()} → {test['t_target'].max().date()}",
-            "gap_hours": int(GAP / pd.Timedelta(hours=1)),
+            "gap_hours": int(GAP / pd.Timedelta(1, unit="h")),
         },
         "target": "CAMS PM2.5 (Open-Meteo Air Quality), центр Алматы — не показания наземных датчиков",
         "winter_months": [11, 12, 1, 2],

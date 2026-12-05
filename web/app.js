@@ -120,7 +120,7 @@
     try { localStorage.setItem("aa-lang", state.lang); } catch (_) { /* приватный режим */ }
     renderScale();
     if (!hasMap()) $("map-fallback").textContent = t.map_fallback;
-    if (state.snapshot) $("notice").textContent = t.fresh_snapshot;
+    if (state.snapshot && !state.fc) $("notice").textContent = t.fresh_snapshot;
     if (state.fc) renderAll();
     else if (state.fcError) showForecastError();
     if (state.model) renderModel();
@@ -161,13 +161,19 @@
     const ageH = (Date.now() - Date.parse(fc.generated_at)) / 36e5;
     const stale = Number.isFinite(ageH) && ageH > STALE_HOURS;
     const listed = fc.city.sensors_listed ?? fc.city.sensors_total;
+    // cams_ok === false: фон CAMS не загрузился, «состояние атмосферы» взято по датчикам как постоянный ряд
+    // (без тренда), поэтому прогноз менее точен. Старые снимки без поля cams_ok считаем нормальными.
+    const noCams = fc.city.cams_ok === false;
     $("fresh").innerHTML =
       `<span class="badge${stale ? " warn" : ""}"><i class="pulse" aria-hidden="true"></i>${t.fresh_updated(fmtFull(fc.generated_at.slice(0, 16)))}</span>` +
       `<span class="badge">${t.fresh_sensors(fc.city.sensors_total, listed)}</span>` +
-      (stale ? `<span class="badge warn">${t.fresh_old(Math.round(ageH))}</span>` : "");
+      (stale ? `<span class="badge warn">${t.fresh_old(Math.round(ageH))}</span>` : "") +
+      (noCams ? `<span class="badge warn">${t.fresh_nocams_badge}</span>` : "");
+    // Пояснения под заголовком: сохранённый снимок и/или прогноз без фона CAMS (пониженная точность).
+    const msgs = [state.snapshot && t.fresh_snapshot, noCams && t.fresh_nocams].filter(Boolean);
     const notice = $("notice");
-    notice.hidden = !state.snapshot;
-    if (state.snapshot) notice.textContent = t.fresh_snapshot;
+    notice.hidden = msgs.length === 0;
+    notice.textContent = msgs.join(" ");
   }
 
   // ---------- карта ----------

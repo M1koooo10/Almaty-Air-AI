@@ -22,8 +22,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -32,7 +32,7 @@ jobs:
         run: python -m pytest -q
       - name: Build forecast
         run: python scripts/build_static.py
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: web
 
@@ -41,6 +41,10 @@ jobs:
       # Сбой архивации не должен мешать публикации сайта.
       - name: Archive forecast to the data branch
         continue-on-error: true
+        env:
+          # checkout@v6+ хранит токен в отдельном файле, привязанном к основному репозиторию;
+          # для пуша из отдельного worktree передаём его явно.
+          GH_TOKEN: ${{ github.token }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
@@ -53,7 +57,7 @@ jobs:
           cd archive
           git add -A
           git commit -q -m "Forecast $(date -u +%Y-%m-%dT%H:%MZ)" || { echo "no changes"; exit 0; }
-          git push origin data
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" data
 
   deploy:
     needs: build
@@ -63,4 +67,4 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5

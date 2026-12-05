@@ -149,12 +149,12 @@ def make_forecast(now: datetime | None = None) -> dict:
     if not cams_ok:
         # запасной вариант: состояние атмосферы берём по датчикам
         level = city_median if city_median is not None else 25.0
-        cams_hist = pd.Series(level, index=pd.date_range(t0 - pd.Timedelta(hours=47), t0, freq="h"))
+        cams_hist = pd.Series(level, index=pd.date_range(t0 - pd.Timedelta(47, unit="h"), t0, freq="h"))
     state = state_features(cams_hist, t0)
     cams_now = state["pm25_now"]
 
     horizons = np.arange(1, FORECAST_HOURS + 1)
-    target_times = pd.DatetimeIndex([t0 + pd.Timedelta(hours=int(h)) for h in horizons])
+    target_times = pd.DatetimeIndex([t0 + pd.Timedelta(int(h), unit="h") for h in horizons])
     times = [t.strftime("%Y-%m-%dT%H:%M") for t in target_times]
 
     districts_out = []
