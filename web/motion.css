@@ -1,0 +1,238 @@
+/* Almaty Air AI — система движения «воздух над Алатау».
+   Медленно и плотно, как оседающая дымка: длинные мягкие замедления, никаких рывков.
+   Анимируются только transform, opacity и clip-path. Всё выключается при prefers-reduced-motion.
+   Скрытие контента до появления — только при html.motion-ready (его ставит motion.js),
+   поэтому без JS или при ошибке скрипта страница остаётся полностью видимой. */
+
+:root {
+  --ease-out: cubic-bezier(.22, 1, .36, 1);      /* основное: быстрый старт, долгое оседание */
+  --ease-in-out: cubic-bezier(.65, 0, .35, 1);
+  --ease-spring: cubic-bezier(.34, 1.4, .64, 1);  /* микровзаимодействия с лёгким перелётом */
+  --d-fast: 180ms;
+  --d-base: 420ms;
+  --d-slow: 950ms;
+}
+
+/* ---------- доступность: скрытый текст для чтения экранными дикторами ---------- */
+.vh { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.count { font-variant-numeric: tabular-nums; }
+
+/* ---------- ключевые кадры ---------- */
+@keyframes m-rise { from { opacity: 0; transform: translate3d(0, 26px, 0); } to { opacity: 1; transform: none; } }
+@keyframes m-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes m-word { from { transform: translate3d(0, 108%, 0) rotate(3deg); } to { transform: none; } }
+@keyframes m-mountain { from { opacity: 0; transform: translate3d(0, 70px, 0); } to { opacity: 1; transform: none; } }
+@keyframes m-grow-x { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes m-ping { 0% { transform: scale(1); opacity: .55; } 80%, 100% { transform: scale(2.8); opacity: 0; } }
+@keyframes m-drift { from { transform: translate3d(-6%, 0, 0); } to { transform: translate3d(6%, 0, 0); } }
+@keyframes m-glow { 0% { transform: translate3d(-8%, -4%, 0) scale(1); } 100% { transform: translate3d(8%, 6%, 0) scale(1.15); } }
+@keyframes m-dlg-in { from { opacity: 0; transform: translate3d(0, 18px, 0) scale(.97); } to { opacity: 1; transform: none; } }
+@keyframes m-dlg-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translate3d(0, 10px, 0) scale(.98); } }
+
+/* Пословное раскрытие текста: каждое слово выезжает из-под маски. Отступы снизу — чтобы не резать «у», «р», «д». */
+.w { display: inline-block; overflow: hidden; vertical-align: top; padding: 0 .02em .14em; margin: 0 -.02em -.14em; }
+.w > span { display: inline-block; }
+/* при смене языка слова не «въезжают» заново: страница и так плавно перетекает */
+.no-anim .w > span { animation: none !important; transition: none !important; transform: none !important; }
+
+@media (prefers-reduced-motion: no-preference) {
+
+  /* ---------- 1. ЗАГРУЗКА: hero собирается слоями (чистый CSS, не ждёт скриптов) ---------- */
+  .hero h1 { animation: m-rise var(--d-slow) var(--ease-out) both; }
+  .hero h1.is-split { animation: none; }
+  .hero h1.is-split .w > span { animation: m-word 1.05s var(--ease-out) both; animation-delay: calc(var(--i) * 55ms + 120ms); }
+  .hero-now { animation: m-rise var(--d-slow) var(--ease-out) .5s both; }
+  .hero-sub { animation: m-rise var(--d-slow) var(--ease-out) .62s both; }
+  .hero .btn-wrap { animation: m-rise var(--d-slow) var(--ease-out) .74s both; }
+  .topbar { animation: m-fade .8s var(--ease-out) both; }
+  /* горы поднимаются из-за горизонта: дальний хребет первым, город последним */
+  .sky-rise { animation: m-mountain 1.5s var(--ease-out) both; animation-delay: var(--d, 0ms); }
+  /* живые данные «дышат»: пульсирующее кольцо у точек статуса */
+  .hero-now .dot, .badge .pulse { position: relative; }
+  .hero-now .dot::after, .badge .pulse::after {
+    content: ""; position: absolute; inset: 0; border-radius: 50%; background: inherit;
+    animation: m-ping 2.6s var(--ease-out) infinite;
+  }
+  .hero-now.is-loaded > * { animation: m-fade .7s var(--ease-out) both; }
+
+  /* смог медленно дрейфует над городом */
+  .haze-drift ellipse { animation: m-drift 38s var(--ease-in-out) infinite alternate; transform-box: fill-box; }
+  .haze-drift ellipse:nth-child(2) { animation-duration: 52s; animation-direction: alternate-reverse; }
+  .haze-drift ellipse:nth-child(3) { animation-duration: 64s; }
+
+  /* ---------- 2. ПРОКРУТКА: появление блоков ---------- */
+  html.motion-ready [data-reveal] {
+    opacity: 0; transform: translate3d(0, 30px, 0);
+    transition: opacity var(--d-slow) var(--ease-out), transform var(--d-slow) var(--ease-out);
+    transition-delay: var(--delay, 0ms);
+  }
+  html.motion-ready [data-reveal].is-in { opacity: 1; transform: none; }
+
+  /* маска: блок раскрывается из центра, как окно в рамке (карта) */
+  html.motion-ready [data-reveal="mask"] {
+    opacity: 1; transform: none;
+    clip-path: inset(10% 8% 10% 8% round 22px);
+    transition: clip-path 1.3s var(--ease-out);
+  }
+  html.motion-ready [data-reveal="mask"].is-in { clip-path: inset(0 0 0 0 round 14px); }
+
+  /* каскад: дети появляются по очереди */
+  html.motion-ready [data-reveal="stagger"] { opacity: 1; transform: none; }
+  html.motion-ready [data-reveal="stagger"] > * {
+    opacity: 0; transform: translate3d(0, 24px, 0);
+    transition: opacity .8s var(--ease-out), transform .8s var(--ease-out);
+    transition-delay: calc(var(--i, 0) * 90ms + var(--delay, 0ms));
+  }
+  html.motion-ready [data-reveal="stagger"].is-in > * { opacity: 1; transform: none; }
+
+  /* заголовки секций раскрываются по словам, когда секция входит в экран */
+  html.motion-ready [data-reveal] [data-split].is-split .w > span,
+  html.motion-ready [data-split][data-reveal].is-split .w > span { transform: translate3d(0, 108%, 0); }
+  html.motion-ready .is-in [data-split].is-split .w > span,
+  html.motion-ready [data-split][data-reveal].is-in .w > span {
+    transform: none; transition: transform 1s var(--ease-out); transition-delay: calc(var(--i) * 45ms + 60ms);
+  }
+  html.motion-ready [data-split][data-reveal] { opacity: 1; transform: none; }
+
+  /* линия «конвейера» модели прорисовывается слева направо, шаги загораются следом */
+  html.motion-ready .pipeline::after { transform: scaleX(0); transition: transform 1.6s var(--ease-in-out) .1s; }
+  html.motion-ready .pipeline.is-in::after { transform: scaleX(1); }
+  html.motion-ready .pipeline li::before { transform: scale(0); transition: transform .6s var(--ease-spring); transition-delay: calc(var(--i, 0) * 260ms + 250ms); }
+  html.motion-ready .pipeline.is-in li::before { transform: none; }
+  html.motion-ready .pipeline > li { transition-delay: calc(var(--i, 0) * 260ms + 300ms); }
+
+  /* полосы важности признаков вырастают слева */
+  html.motion-ready .imp .bar i { transform: scaleX(0); transform-origin: left; transition: transform 1.2s var(--ease-out); transition-delay: calc(var(--i, 0) * 45ms + 200ms); }
+  html.motion-ready .is-in .imp .bar i { transform: none; }
+
+  /* ---------- 3. ПАНЕЛЬ РАЙОНА: смена района — мягкая пересборка ---------- */
+  .panel.enter .panel-head, .panel.enter .d-now, .panel.enter .advice { animation: m-rise .6s var(--ease-out) both; }
+  .panel.enter .d-now { animation-delay: 60ms; }
+  .panel.enter .advice { animation-delay: 110ms; }
+  .panel.enter .day { animation: m-rise .6s var(--ease-out) both; animation-delay: calc(var(--i, 0) * 70ms + 180ms); }
+  .panel.enter .tip { animation: m-rise .6s var(--ease-out) both; animation-delay: calc(var(--i, 0) * 80ms + 300ms); }
+  .panel.enter .factors i { animation: m-grow-x .9s var(--ease-out) both; animation-delay: calc(var(--i, 0) * 60ms + 380ms); }
+
+  /* ---------- 4. ДИАЛОГ ---------- */
+  dialog#api-dialog[open] { animation: m-dlg-in .5s var(--ease-out) both; }
+  dialog#api-dialog[open]::backdrop { animation: m-fade .4s var(--ease-out) both; }
+  dialog#api-dialog.closing { animation: m-dlg-out .24s var(--ease-in-out) both; }
+  dialog#api-dialog.closing::backdrop { animation: m-fade .24s var(--ease-in-out) reverse both; }
+
+  /* ---------- 5. ФОН секции «Ограничения»: медленное свечение ---------- */
+  .ethics::before { animation: m-glow 26s var(--ease-in-out) infinite alternate; }
+
+  /* смена языка: мягкий кроссфейд всей страницы (View Transitions API) */
+  ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .38s; animation-timing-function: var(--ease-out); }
+}
+
+/* ---------- параллакс hero (переменные выставляет motion.js) ---------- */
+.px { transform: translate3d(0, calc(var(--sy, 0) * var(--k, 0) * 1px), 0); }
+.hero-text { transform: translate3d(0, calc(var(--sy, 0) * -0.18px), 0); opacity: calc(1 - var(--hp, 0) * .85); }
+.air-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
+.hero::before {
+  content: ""; position: absolute; z-index: 0; pointer-events: none;
+  width: 70vmax; height: 70vmax; right: -20vmax; top: -38vmax; border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(255, 255, 255, .75), rgba(255, 255, 255, 0));
+  transform: translate3d(calc(var(--sy, 0) * .05px), calc(var(--sy, 0) * .12px), 0);
+}
+
+/* ---------- переходы между секциями: «шторки» со скруглением ---------- */
+.workspace, .ethics { position: relative; z-index: 1; border-radius: 28px 28px 0 0; margin-top: -28px; }
+.ethics { overflow: hidden; isolation: isolate; }
+.ethics::before {
+  content: ""; position: absolute; inset: -30% -10% auto auto; width: 70%; height: 140%; z-index: -1; pointer-events: none;
+  background: radial-gradient(closest-side, rgba(31, 122, 140, .35), transparent 70%),
+              radial-gradient(closest-side at 30% 70%, rgba(200, 178, 138, .18), transparent 70%);
+}
+.how { position: relative; }
+
+/* ---------- шапка: прогресс чтения и тень при прокрутке ---------- */
+.topbar { transition: box-shadow var(--d-base) var(--ease-out), background-color var(--d-base) var(--ease-out); }
+.topbar.is-scrolled { box-shadow: 0 6px 24px -12px rgba(28, 42, 58, .35); background: rgba(238, 242, 245, .82); }
+.progress { position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--accent); transform-origin: left; transform: scaleX(var(--p, 0)); pointer-events: none; }
+
+/* навигация: подчёркивание выезжает, активная секция подсвечена */
+.nav a { position: relative; transition: color var(--d-fast) ease; }
+.nav a::after { content: ""; position: absolute; left: 0; right: 0; bottom: -5px; height: 2px; border-radius: 2px; background: var(--accent); transform: scaleX(0); transform-origin: right; transition: transform var(--d-base) var(--ease-out); }
+.nav a:hover::after, .nav a.is-active::after { transform: scaleX(1); transform-origin: left; }
+.nav a.is-active { color: var(--ink); }
+
+/* переключатель языка: «таблетка» перетекает к выбранному языку */
+.lang { position: relative; isolation: isolate; }
+.lang-pill { position: absolute; top: 0; bottom: 0; left: 0; z-index: -1; border-radius: 999px; background: var(--ink); transition: transform .5s var(--ease-spring), width .5s var(--ease-spring); }
+html.motion-ready .lang button[aria-pressed="true"] { background: transparent; }
+.lang button { transition: color var(--d-base) var(--ease-out); }
+
+/* ---------- кнопки ---------- */
+.btn-wrap { display: inline-block; }
+.btn { position: relative; overflow: hidden; isolation: isolate; transition: background-color var(--d-base) var(--ease-out), box-shadow var(--d-base) var(--ease-out), transform var(--d-fast) var(--ease-out); }
+.btn::after {
+  content: ""; position: absolute; inset: 0; z-index: -1;
+  background: linear-gradient(115deg, transparent 30%, rgba(255, 255, 255, .22) 50%, transparent 70%);
+  transform: translateX(-120%); transition: transform .9s var(--ease-out);
+}
+.btn:hover { box-shadow: 0 10px 28px -10px rgba(20, 88, 102, .65); }
+.btn:hover::after { transform: translateX(120%); }
+.btn:active, .play:active, .lang button:active, .dlg-close:active, .rank-list button:active { transform: scale(.96); }
+.play { transition: background-color var(--d-base) var(--ease-out), box-shadow var(--d-base) var(--ease-out), transform var(--d-fast) var(--ease-out); }
+.play:hover { box-shadow: 0 0 0 6px rgba(31, 122, 140, .15); }
+[data-magnetic] { will-change: transform; }
+.magnet-release { transition: transform .7s var(--ease-spring) !important; }
+.dlg-close { transition: transform var(--d-base) var(--ease-spring), background-color var(--d-fast) ease; }
+.dlg-close:hover { transform: rotate(90deg); background: var(--sky); }
+.linklike, .foot-links a { text-underline-offset: 3px; transition: text-underline-offset var(--d-fast) ease, color var(--d-fast) ease; }
+.linklike:hover, .foot-links a:hover { text-underline-offset: 6px; }
+
+/* ---------- плавные смены состояния ---------- */
+.chip, .rank-cat, .day, .scale li, .tip { transition: background-color .45s var(--ease-out), border-color .45s var(--ease-out), box-shadow .45s var(--ease-out); }
+.rank-list button { transition: background-color var(--d-fast) ease, transform var(--d-fast) var(--ease-out); }
+.rank-list button .rank-name { transition: transform var(--d-base) var(--ease-out); }
+.rank-list button:hover .rank-name { transform: translateX(4px); }
+/* цвета районов на карте перетекают при движении ползунка времени */
+.leaflet-overlay-pane path.leaflet-interactive { transition: fill .45s var(--ease-out), stroke .3s ease, stroke-width .3s ease; }
+.toggle input, #slider { transition: transform var(--d-fast) var(--ease-out); }
+
+/* ---------- прожектор: мягкий свет следует за курсором ---------- */
+[data-spotlight] { position: relative; isolation: isolate; }
+[data-spotlight]::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: -1;
+  background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 50%), rgba(31, 122, 140, .09), transparent 60%);
+  opacity: 0; transition: opacity .5s var(--ease-out);
+}
+[data-spotlight].is-lit::after { opacity: 1; }
+.metric-block[data-spotlight], .formula[data-spotlight] { box-shadow: 0 0 0 1px transparent; transition: box-shadow .5s var(--ease-out); }
+.metric-block[data-spotlight].is-lit, .formula[data-spotlight].is-lit { box-shadow: 0 0 0 1px rgba(31, 122, 140, .18), 0 18px 40px -28px rgba(28, 42, 58, .45); }
+.ethics[data-spotlight]::after { background: radial-gradient(520px circle at var(--mx, 50%) var(--my, 50%), rgba(255, 255, 255, .06), transparent 60%); }
+
+/* 3D-наклон небольших карточек */
+[data-tilt] { transform-style: preserve-3d; will-change: transform; }
+.tilt-release { transition: transform .8s var(--ease-spring) !important; }
+.day, .split div { transition: transform .3s var(--ease-out), box-shadow .45s var(--ease-out), border-color .45s var(--ease-out); }
+.day:hover, .split div:hover { box-shadow: 0 14px 28px -20px rgba(28, 42, 58, .5); }
+
+/* ---------- «конвейер» модели: линия — псевдоэлемент, чтобы её можно было прорисовать ---------- */
+.pipeline { position: relative; border-top: 0; padding-top: 3px; }
+.pipeline::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: var(--ridge); transform-origin: left; }
+.pipeline li::before { transform-origin: center; }
+@media (max-width: 1100px) { .pipeline::after { display: none; } .pipeline { padding-top: 0; } }
+
+/* на телефоне шаги листаются горизонтально, с привязкой к карточке */
+@media (max-width: 560px) {
+  .pipeline {
+    display: flex; gap: 14px; overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain;
+    margin-right: calc(var(--gutter) * -1); padding: 20px var(--gutter) 6px 0; scrollbar-width: none;
+  }
+  .pipeline::-webkit-scrollbar { display: none; }
+  .pipeline li { flex: 0 0 78%; scroll-snap-align: start; background: var(--paper); border-radius: 12px; border-top: 3px solid var(--ridge); padding: 18px 16px 16px; }
+  .pipeline li::before { left: 14px; }
+  .workspace, .ethics { border-radius: 20px 20px 0 0; margin-top: -20px; }
+}
+
+/* ---------- без движения: всё видно сразу, никаких эффектов ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .px, .hero-text, .hero::before { transform: none !important; opacity: 1 !important; }
+  .air-canvas, .progress { display: none; }
+  .lang-pill, .btn, .btn::after, .nav a::after { transition: none !important; }
+  [data-tilt], [data-magnetic] { transform: none !important; }
+}

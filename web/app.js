@@ -17,6 +17,10 @@
   let map = null, geoLayer = null, sensorLayer = null;
 
   const $ = (id) => document.getElementById(id);
+  // Анимации (web/motion.js). Если файл не загрузился, сайт работает без них.
+  const M = window.Motion || null;
+  const animated = () => Boolean(M && !M.reduced && !M.quiet);
+  const countHTML = (v, dec, text, from) => (M ? M.num(v, dec, text, from) : text);
   const T = () => window.I18N[state.lang];
   const hasMap = () => typeof window.L !== "undefined";
   const hasCharts = () => typeof window.Chart !== "undefined";
@@ -105,6 +109,7 @@
       const v = t[el.dataset.i18nAria];
       if (typeof v === "string") el.setAttribute("aria-label", v);
     });
+    if (M) M.refresh();  // заголовки с пословной анимацией (после подстановки текста)
     document.querySelectorAll(".lang button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.lang === state.lang)));
     try { localStorage.setItem("aa-lang", state.lang); } catch (_) { /* приватный режим */ }
     renderScale();
@@ -122,8 +127,17 @@
     const c = state.fc.city;
     const pm = c.now.pm25;
     const cat = catOf(pm);
-    const text = c.sensors_in_city > 0 ? t.hero_now(round(pm), t.cat[cat], c.sensors_in_city) : t.hero_nosensors(round(pm), t.cat[cat]);
-    $("hero-now").innerHTML = `<span class="dot" style="background:${COLOR[cat]}"></span><span>${text}</span>`;
+    const pmText = countHTML(Math.round(pm), 0, round(pm));
+    const text = c.sensors_in_city > 0 ? t.hero_now(pmText, t.cat[cat], c.sensors_in_city) : t.hero_nosensors(pmText, t.cat[cat]);
+    const heroNow = $("hero-now");
+    heroNow.innerHTML = `<span class="dot" style="background:${COLOR[cat]}"></span><span>${text}</span>`;
+    heroNow.classList.add("is-loaded");
+    if (M) {
+      M.count(heroNow);
+      // частицы в hero: плотность = PM2.5 города, скорость дрейфа = средний ветер по районам
+      const winds = state.fc.districts.map((d) => d.weather_now && d.weather_now.wind).filter(Number.isFinite);
+      M.air(pm, winds.length ? winds.reduce((a, b) => a + b, 0) / winds.length : NaN);
+    }
     // Дымка над городом: чем выше PM2.5, тем выше и плотнее смоговый слой.
     const k = Math.min(1, Math.max(0.08, pm / 80));
     const haze = $("haze");
@@ -131,6 +145,7 @@
     haze.setAttribute("y", y);
     haze.setAttribute("height", 520 - y);
     haze.style.opacity = (0.35 + 0.65 * k).toFixed(2);
+    $("haze-drift").style.opacity = (0.2 + 0.8 * k).toFixed(2);
   }
 
   // ---------- свежесть данных ----------
@@ -256,14 +271,19 @@
   function renderRanking() {
     const t = T();
     const rows = [...state.fc.districts].sort((a, b) => pmAt(a, state.hour) - pmAt(b, state.hour));
-    $("rank").innerHTML = rows.map((d) => {
+    const draw = () => { $("rank").innerHTML = rows.map((d) => {
       const pm = pmAt(d, state.hour);
       const cat = catOf(pm);
-      return `<li><button type="button" data-id="${d.id}" aria-current="${d.id === state.sel}">
+      return `<li data-flip="${d.id}"><button type="button" data-id="${d.id}" aria-current="${d.id === state.sel}">
         <span class="rank-name">${esc(districtName(d))}</span>
         <span class="rank-cat${DARK_TEXT.has(cat) ? " dark" : ""}" style="background:${COLOR[cat]}">${t.cat[cat]}</span>
         <span class="rank-val">${round(pm)}</span></button></li>`;
-    }).join("");
+    }).join(""); };
+    // Частые обновления (проигрывание прогноза, перетаскивание ползунка) — строки переезжают быстрее и без подсветки.
+    const now = performance.now();
+    const fast = Boolean(state.timer) || now - (state.lastRankAt || 0) < 400;
+    state.lastRankAt = now;
+    if (M) M.flip($("rank"), draw, fast ? { duration: 240, highlight: false } : {}); else draw();
   }
 
   // ---------- шкала категорий ----------
@@ -327,6 +347,9 @@
   function renderPanel(rebuildChart) {
     const t = T();
     const d = byId(state.sel);
+    const panel = $("panel");
+    // Новая сборка панели (другой район) — каскад появления; смена часа — без повторных анимаций.
+    if (rebuildChart && M) M.enter(panel); else if (M) M.settle(panel);
     const pm = pmAt(d, state.hour);
     const cat = catOf(pm);
     $("d-name").textContent = districtName(d);
@@ -334,25 +357,29 @@
     chip.textContent = `${round(pm)} ${t.unit} · ${t.cat[cat]}`;
     chip.style.background = COLOR[cat];
     chip.classList.toggle("dark", DARK_TEXT.has(cat));
-    $("d-now").innerHTML = t.d_now(round(d.now.pm25), d.now.sensors);
+    const nowPm = Math.round(d.now.pm25);
+    $("d-now").innerHTML = t.d_now(rebuildChart ? countHTML(nowPm, 0, round(d.now.pm25), state.lastNow) : round(d.now.pm25), d.now.sensors);
+    if (rebuildChart && M) M.count($("d-now"));
+    state.lastNow = nowPm;
     $("d-advice").textContent = t.advice[cat];
 
-    $("d-days").innerHTML = d.daily.slice(0, 3).map((x) => {
+    $("d-days").innerHTML = d.daily.slice(0, 3).map((x, di) => {
       const i = dayIdx(x.date);
       const wd = fmt(`${x.date}T12:00`, { weekday: "long" });
       const name = t.days[i] || wd.charAt(0).toUpperCase() + wd.slice(1);
-      return `<div class="day" style="border-left-color:${colorOf(x.max)}"><div class="dn">${name}</div>
+      return `<div class="day" data-tilt style="border-left-color:${colorOf(x.max)};--i:${di}"><div class="dn">${name}</div>
         <div class="dv">${t.day_val(round(x.mean), round(x.max))}</div></div>`;
     }).join("");
 
     $("d-tips").innerHTML = tips(d);
+    $("d-tips").querySelectorAll(".tip").forEach((el, i) => el.style.setProperty("--i", i));
 
     const f = d.explain.factors.filter((x) => Math.abs(x.effect_pct) >= 1).slice(0, 6);
     const maxAbs = Math.max(15, ...f.map((x) => Math.abs(x.effect_pct)));
-    $("d-factors").innerHTML = f.map((x) => {
+    $("d-factors").innerHTML = f.map((x, fi) => {
       const w = (Math.abs(x.effect_pct) / maxAbs) * 50;
       const up = x.effect_pct > 0;
-      const style = up ? `left:50%;width:${w}%;background:${COLOR.unhealthy}` : `right:50%;width:${w}%;background:${COLOR.good}`;
+      const style = (up ? `left:50%;width:${w}%;background:${COLOR.unhealthy};transform-origin:left` : `right:50%;width:${w}%;background:${COLOR.good};transform-origin:right`) + `;--i:${fi}`;
       return `<li><span>${t.factors[x.factor] || x.factor}</span><span class="fbar"><i style="${style}"></i></span>
         <span class="fval">${up ? "+" : "−"}${Math.abs(x.effect_pct).toFixed(0)}%</span></li>`;
     }).join("");
@@ -418,7 +445,8 @@
         ],
       },
       options: {
-        responsive: true, maintainAspectRatio: false, animation: false,
+        responsive: true, maintainAspectRatio: false,
+        animation: animated() ? { duration: 800, easing: "easeOutQuart" } : false,
         interaction: { mode: "index", intersect: false },
         scales: {
           x: { type: "linear", min: 0, max: 72, grid: { display: false },
@@ -470,15 +498,17 @@
     }
 
     $("m-split").innerHTML = ["train", "validation", "test"].map((k) =>
-      `<div><dt>${t.m_split[k]}</dt><dd>${m.split[k].replace("→", "–")}</dd></div>`).join("");
+      `<div data-tilt><dt>${t.m_split[k]}</dt><dd>${m.split[k].replace("→", "–")}</dd></div>`).join("");
     $("m-gap").textContent = t.m_gap(m.split.gap_hours);
 
     const rows = ["hybrid", "catboost", "persistence", "climatology"];
     const o = m.test_overall, wi = m.test_winter;
     $("m-table").innerHTML = `<thead><tr>${t.m_head.map((h) => `<th scope="col">${h}</th>`).join("")}</tr></thead><tbody>` +
       rows.map((k) => `<tr class="${k === "hybrid" ? "best" : ""}"><th scope="row">${t.m_rows[k]}</th>
-        <td>${num(o[k].mae, 2)}</td><td>${num(wi[k].mae, 2)}</td>
-        <td>${Math.round(o[k].aqi_category_accuracy * 100)}%</td><td>${num(o[k].aqi_category_macro_f1, 2)}</td></tr>`).join("") + "</tbody>";
+        <td>${countHTML(o[k].mae, 2, num(o[k].mae, 2))}</td><td>${countHTML(wi[k].mae, 2, num(wi[k].mae, 2))}</td>
+        <td>${countHTML(Math.round(o[k].aqi_category_accuracy * 100), 0, Math.round(o[k].aqi_category_accuracy * 100))}%</td>
+        <td>${countHTML(o[k].aqi_category_macro_f1, 2, num(o[k].aqi_category_macro_f1, 2))}</td></tr>`).join("") + "</tbody>";
+    if (M) M.count($("m-table"));
 
     const byH = m.test_by_horizon;
     const h1 = byH.find((r) => r.h === 1) || byH[0];
@@ -487,10 +517,25 @@
 
     const imp = m.importance.slice(0, 12);
     const top = imp[0].importance;
-    $("imp").innerHTML = imp.map((r) => `<li><span>${r.label[state.lang] || r.label.ru}</span>
+    $("imp").innerHTML = imp.map((r, i) => `<li style="--i:${i}"><span>${r.label[state.lang] || r.label.ru}</span>
       <span class="bar"><i style="width:${(r.importance / top) * 100}%"></i></span><span class="v">${num(r.importance, 1)}</span></li>`).join("");
 
     if (!hasCharts()) return;
+    if (M && !state.metricChartsShown) {
+      if (!state.metricChartsPending) {
+        state.metricChartsPending = true;
+        M.whenVisible($("h-chart"), () => { state.metricChartsShown = true; buildMetricCharts(!M.reduced); });
+      }
+      return;
+    }
+    buildMetricCharts(false);
+  }
+
+  function buildMetricCharts(animate) {
+    const t = T();
+    const m = state.model;
+    const byH = m.test_by_horizon;
+    const anim = animate ? { duration: 1100, easing: "easeOutQuart" } : false;
     const ink = "#1C2A3A", grey = "#8A98A6", haze = "#B08F55", accent = "#1F7A8C";
     const legend = { position: "bottom", labels: { boxWidth: 18, boxHeight: 2, font: { size: small() ? 11 : 12 } } };
     if (charts.h) charts.h.destroy();
@@ -506,7 +551,7 @@
         ],
       },
       options: {
-        responsive: true, maintainAspectRatio: false, animation: false,
+        responsive: true, maintainAspectRatio: false, animation: anim,
         interaction: { mode: "index", intersect: false },
         scales: {
           x: { type: "linear", min: 1, max: 72, title: { display: true, text: t.h_axis }, ticks: { stepSize: 12 }, grid: { display: false } },
@@ -535,7 +580,7 @@
         ],
       },
       options: {
-        responsive: true, maintainAspectRatio: false, animation: false,
+        responsive: true, maintainAspectRatio: false, animation: anim,
         interaction: { mode: "index", intersect: false },
         scales: {
           x: { ticks: { maxTicksLimit: small() ? 4 : 8, maxRotation: 0, callback: (_v, i) => fmt(ex.t[i], { day: "numeric", month: "short" }) }, grid: { display: false } },
@@ -603,12 +648,13 @@
 
   function initDialog() {
     const dlg = $("api-dialog");
-    $("api-open").addEventListener("click", () => {
-      if (typeof dlg.showModal === "function") dlg.showModal(); else dlg.setAttribute("open", "");
-    });
-    $("api-close").addEventListener("click", () => (typeof dlg.close === "function" ? dlg.close() : dlg.removeAttribute("open")));
-    // Клик по затемнённому фону закрывает окно.
-    dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
+    const open = () => (M ? M.openDialog(dlg) : (typeof dlg.showModal === "function" ? dlg.showModal() : dlg.setAttribute("open", "")));
+    const close = () => (M ? M.closeDialog(dlg) : (typeof dlg.close === "function" ? dlg.close() : dlg.removeAttribute("open")));
+    $("api-open").addEventListener("click", open);
+    $("api-close").addEventListener("click", close);
+    // Клик по затемнённому фону и Esc закрывают окно — с анимацией закрытия.
+    dlg.addEventListener("click", (e) => { if (e.target === dlg) close(); });
+    dlg.addEventListener("cancel", (e) => { e.preventDefault(); close(); });
   }
 
   // ---------- старт ----------
@@ -621,7 +667,11 @@
     } catch (_) { /* ok */ }
 
     if (!hasCharts()) document.querySelectorAll(".chart-box").forEach((el) => { el.hidden = true; });
-    document.querySelectorAll(".lang button").forEach((b) => b.addEventListener("click", () => { state.lang = b.dataset.lang; applyLang(); }));
+    document.querySelectorAll(".lang button").forEach((b) => b.addEventListener("click", () => {
+      if (b.dataset.lang === state.lang) return;
+      const go = () => { state.lang = b.dataset.lang; applyLang(); };
+      if (M) M.transition(go); else go();
+    }));
     $("slider").addEventListener("input", (e) => setHour(Number(e.target.value)));
     $("play").addEventListener("click", togglePlay);
     $("show-sensors").addEventListener("change", renderSensors);
