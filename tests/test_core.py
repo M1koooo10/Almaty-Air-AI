@@ -169,7 +169,8 @@ def test_lead_day_is_never_shorter_than_horizon():
 
 
 def _gate_inputs(new_err: float):
-    test = pd.DataFrame({"t_target": pd.date_range("2025-09-01", periods=100, freq="D"), "y": np.full(100, 10.0)})
+    t = pd.date_range("2025-09-01", periods=100, freq="D")
+    test = pd.DataFrame({"t_target": t, "t_issue": t, "y": np.full(100, 10.0)})
     hybrid = test["y"].to_numpy() + new_err
     overall = {"hybrid": {"mae": new_err}, "persistence": {"mae": 9.0}, "climatology": {"mae": 7.0}}
     return test, hybrid, overall
@@ -650,3 +651,15 @@ def test_state_trend_uses_time_not_position():
     assert state_features(gappy, t0)["pm25_trend_6h"] == 6.0       # «6 часов назад» — по времени, как при обучении
     late = pm.loc[: idx[-3]]                                       # источник ещё не выложил 2 последних часа
     assert state_features(late, t0)["pm25_now"] == pm[idx[-3]]     # держим последнее значение до 3 ч
+
+
+def test_quality_gate_compares_on_previous_issue_hours():
+    from airai.train import quality_gate
+    # новая модель: выпуски каждый час; прежняя мерилась только на выпусках в 0, 3, …, 21 ч
+    t = pd.date_range("2025-09-01", periods=24 * 10, freq="h")
+    test = pd.DataFrame({"t_target": t, "t_issue": t, "y": np.full(len(t), 10.0)})
+    err = np.where(t.hour % 3 == 0, 5.0, 50.0)            # «неучебные» часы — с огромной ошибкой
+    overall = {"hybrid": {"mae": 1.0}, "persistence": {"mae": 9.0}, "climatology": {"mae": 7.0}}
+    prev = {"split": {"test": "2025-09-01 → 2025-09-10"}, "test_overall": {"hybrid": {"mae": 5.0}}}
+    g = quality_gate(prev, test, test["y"].to_numpy() + err, overall)
+    assert g["checks"][-1]["new"] == 5.0 and g["checks"][-1]["issues_every_h"] == 3  # сравнение — как у прежней модели

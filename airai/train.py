@@ -207,12 +207,15 @@ def quality_gate(prev: dict | None, test: pd.DataFrame, hybrid: np.ndarray, over
             checks.append({"check": "no_regression_vs_previous", "passed": True,
                            "note": "тестовое окно прежней модели другое — сравнение пропущено"})
         else:
-            m = (test["t_target"].dt.date <= prev_end).to_numpy()
+            # сравниваем на тех же строках, что были в тесте прежней модели: то же окно дат и те же часы выпуска
+            # (раньше выпуски шли раз в 3 ч; у метрик без поля issue_every_h — тоже 3 ч)
+            prev_every = int(prev.get("issue_every_h", 3))
+            m = ((test["t_target"].dt.date <= prev_end) & (test["t_issue"].dt.hour % prev_every == 0)).to_numpy()
             new_mae = round(float(np.mean(np.abs(hybrid[m] - test["y"].to_numpy()[m]))), 2)
             checks.append({
                 "check": "no_regression_vs_previous",
                 "passed": new_mae <= prev_mae * (1 + MAX_DEGRADATION),
-                "window": f"{prev_start} → {prev_end}", "new": new_mae, "previous": prev_mae,
+                "window": f"{prev_start} → {prev_end}", "issues_every_h": prev_every, "new": new_mae, "previous": prev_mae,
                 "previous_version": prev.get("version"), "max_degradation": MAX_DEGRADATION,
             })
     return {"passed": all(c["passed"] for c in checks), "checks": checks}
@@ -359,6 +362,7 @@ def main(argv: list[str] | None = None) -> None:
         "features": FEATURES,
         "n_features": len(FEATURES),
         "horizons": HORIZONS,
+        "issue_every_h": ISSUE_EVERY_H,
         "best_iteration": best_iter,
         "params": {k: v for k, v in PARAMS.items() if k not in ("verbose", "thread_count", "allow_writing_files")},
         "split": {
