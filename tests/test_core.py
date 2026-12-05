@@ -1,4 +1,5 @@
 """Базовые тесты: AQI, геометрия районов, признаки, модель. Запуск: python -m pytest"""
+import json
 import sys
 from pathlib import Path
 
@@ -407,3 +408,101 @@ def test_bot_deep_link_from_site_subscribes():
     notify.handle_update(_msg(5, "/start bostandyk", lang="kk"), state, api, _bot_forecast([0.0] * 72))
     assert state["subs"]["5"] == {"lang": "kk", "d": "bostandyk"}
     assert "Бостандық" in api.sent[-1]["text"]
+
+
+# ---------- API: кэш «отдать сразу, обновить в фоне» (api/cache.py, api/main.py) ----------
+
+def _snapshot_file(tmp_path, issue="2026-12-05T10:00"):
+    fc = {"generated_at": issue + "+05:00", "issue_time": issue, "times": ["2026-12-05T11:00"],
+          "districts": [{"id": "almaly", "pm25": [20.0]}], "sensors": [{"id": 1, "pm25": 20.0}]}
+    p = tmp_path / "forecast.json"
+    p.write_text(json.dumps(fc), "utf-8")
+    return p
+
+
+class _SlowSource:
+    """Источник прогноза, которого можно «задержать» (как медленный Open-Meteo) или «уронить»."""
+
+    def __init__(self, fail=False):
+        import threading
+        self.release, self.calls, self.fail = threading.Event(), 0, fail
+
+    def __call__(self):
+        self.calls += 1
+        self.release.wait(5)
+        if self.fail:
+            raise RuntimeError("Open-Meteo timeout")
+        return {"generated_at": "2026-12-05T13:00+05:00", "issue_time": "2026-12-05T13:00", "times": ["2026-12-05T14:00"],
+                "districts": [{"id": "almaly", "pm25": [42.0]}], "sensors": []}
+
+
+def test_cache_answers_immediately_and_refreshes_in_background(tmp_path):
+    import time as _t
+    from api.cache import ForecastCache
+    src = _SlowSource()
+    c = ForecastCache(src, snapshot=_snapshot_file(tmp_path))
+    assert c.load_snapshot()
+    t0 = _t.time()
+    data = c.get()                                  # снимок устарел → фоновое обновление, но ответ сразу
+    assert _t.time() - t0 < 0.5 and data["issue_time"] == "2026-12-05T10:00"
+    assert c.status()["refreshing"] and c.status()["source"] == "snapshot"
+    assert not c.refresh_in_background()            # второй пересчёт параллельно не запускается
+    src.release.set()
+    for _ in range(50):
+        if c.status()["source"] == "live":
+            break
+        _t.sleep(0.05)
+    assert c.get()["issue_time"] == "2026-12-05T13:00" and src.calls == 1
+
+
+def test_cache_keeps_last_data_when_sources_fail(tmp_path):
+    from api.cache import ForecastCache
+    now = [1000.0]
+    src = _SlowSource(fail=True)
+    src.release.set()
+    c = ForecastCache(src, snapshot=_snapshot_file(tmp_path), retry_after=300, clock=lambda: now[0])
+    c.load_snapshot()
+    assert c.get(force=True)["issue_time"] == "2026-12-05T10:00"   # сбой → прежние данные, не исключение
+    assert "Open-Meteo timeout" in c.status()["last_error"]
+    calls = src.calls
+    now[0] += 60
+    c.get()
+    assert src.calls == calls                        # в пределах retry_after упавший источник не дёргаем
+    empty = ForecastCache(src)                       # ни снимка, ни живых данных
+    assert empty.get() is None
+
+
+def _api_client(monkeypatch, tmp_path, fail=False):
+    from fastapi.testclient import TestClient
+    import api.main as m
+    from api.cache import ForecastCache
+    src = _SlowSource(fail=fail)
+    monkeypatch.setattr(m, "cache", ForecastCache(src, snapshot=_snapshot_file(tmp_path)))
+    return TestClient(m.app), src
+
+
+def test_api_responds_without_waiting_for_sources(monkeypatch, tmp_path):
+    import time as _t
+    client, src = _api_client(monkeypatch, tmp_path)
+    with client:                                     # lifespan: снимок + фоновый пересчёт (источник «завис»)
+        t0 = _t.time()
+        r = client.get("/api/forecast")
+        assert r.status_code == 200 and _t.time() - t0 < 1.0
+        assert r.json()["service"]["source"] == "snapshot" and r.json()["service"]["refreshing"]
+        assert client.get("/api/forecast/almaly").status_code == 200
+        assert client.get("/api/sensors").json()["count"] == 1
+        assert client.get("/api/forecast/nowhere").status_code == 404
+        assert src.calls == 1   # район и датчики больше не запускают пересчёт (раньше Query(False) был «истинным»)
+        h = client.get("/api/health").json()
+        assert h["status"] == "ok" and h["forecast"]["source"] == "snapshot"
+        assert client.get("/api/aqi", params={"pm25": 42}).json()["category"] == "usg"
+        src.release.set()
+
+
+def test_api_serves_snapshot_instead_of_503_when_sources_fail(monkeypatch, tmp_path):
+    client, src = _api_client(monkeypatch, tmp_path, fail=True)
+    src.release.set()
+    with client:
+        r = client.get("/api/forecast", params={"refresh": "true"})
+        assert r.status_code == 200 and r.json()["issue_time"] == "2026-12-05T10:00"
+        assert "Open-Meteo timeout" in r.json()["service"]["last_error"]

@@ -8,8 +8,7 @@ from __future__ import annotations
 
 import json
 import sys
-import threading
-import time
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Query
@@ -24,44 +23,55 @@ from airai.aqi import category, pm25_to_aqi  # noqa: E402
 from airai.config import MODELS_DIR, WEB_DIR  # noqa: E402
 from airai.forecast import make_forecast  # noqa: E402
 from airai.geo import districts_geojson  # noqa: E402
+from api.cache import ForecastCache  # noqa: E402
 
 CACHE_TTL = 30 * 60  # прогноз пересчитываем не чаще раза в 30 минут
+SNAPSHOT = WEB_DIR / "data" / "forecast.json"
+
+# Запросы никогда не ждут Open-Meteo и AirGradient: отдаётся последний прогноз, устаревший — обновляется
+# в фоне. При сбое источников остаётся последний удачный прогноз или сохранённый снимок (api/cache.py).
+# make_forecast оборачиваем, чтобы тесты могли подменить его через api.main.make_forecast.
+cache = ForecastCache(lambda: make_forecast(), snapshot=SNAPSHOT, ttl=CACHE_TTL)
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    cache.load_snapshot()            # первый запрос — мгновенно, по сохранённому прогнозу
+    cache.refresh_in_background()    # а живой пересчёт идёт параллельно
+    yield
+
 
 app = FastAPI(
+    lifespan=lifespan,
     title="Almaty Air AI",
     version=__version__,
     description="Прогноз загрязнения воздуха (PM2.5) по районам Алматы на 72 часа. CatBoost + погода + датчики.",
 )
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET"], allow_headers=["*"])
 
-_cache: dict = {"t": 0.0, "data": None}
-_lock = threading.Lock()
-
 
 def _forecast(refresh: bool = False) -> dict:
-    with _lock:
-        if refresh or _cache["data"] is None or time.time() - _cache["t"] > CACHE_TTL:
-            _cache["data"] = make_forecast()
-            _cache["t"] = time.time()
-        return _cache["data"]
+    data = cache.get(force=refresh)
+    if data is None:  # ни живого прогноза, ни снимка — тут честно 503
+        raise HTTPException(503, f"Прогноза пока нет: {cache.status()['last_error'] or 'источники недоступны'}")
+    return data
 
 
 @app.get("/api/health", tags=["service"])
 def health():
-    return {"status": "ok", "version": __version__, "model_loaded": (MODELS_DIR / "catboost_pm25.cbm").exists()}
+    return {"status": "ok", "version": __version__,
+            "model_loaded": (MODELS_DIR / "catboost_pm25.cbm").exists(), "forecast": cache.status()}
 
 
 @app.get("/api/forecast", tags=["forecast"], summary="Прогноз по всем районам на 72 часа")
-def forecast(refresh: bool = Query(False, description="Пересчитать, не дожидаясь кэша")):
-    try:
-        return _forecast(refresh)
-    except Exception as e:  # внешние API могут быть недоступны
-        raise HTTPException(503, f"Источник данных недоступен: {e}") from e
+def forecast(refresh: bool = Query(False, description="Пересчитать сейчас (ждёт расчёта; при сбое вернёт прежний прогноз)")):
+    # service: откуда прогноз (live / snapshot), его возраст, идёт ли обновление и последняя ошибка источников
+    return {**_forecast(refresh), "service": cache.status()}
 
 
 @app.get("/api/forecast/{district_id}", tags=["forecast"], summary="Прогноз по одному району")
 def forecast_district(district_id: str):
-    fc = forecast()
+    fc = _forecast()
     for d in fc["districts"]:
         if d["id"] == district_id:
             return {"issue_time": fc["issue_time"], "times": fc["times"], **d}
@@ -70,7 +80,7 @@ def forecast_district(district_id: str):
 
 @app.get("/api/sensors", tags=["data"], summary="Живые показания датчиков AirGradient")
 def sensors():
-    fc = forecast()
+    fc = _forecast()
     return {"issue_time": fc["issue_time"], "count": len(fc["sensors"]), "sensors": fc["sensors"]}
 
 

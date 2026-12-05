@@ -7,3 +7,4 @@ uvicorn[standard]==0.55.0
 tzdata==2026.6
 pytest==9.2.0
 cryptography==51.0.1
+httpx==0.29.0  # для тестов API (FastAPI TestClient)

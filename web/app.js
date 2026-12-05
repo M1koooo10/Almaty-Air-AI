@@ -92,6 +92,11 @@
         try {
           const fc = await getJSON("api/forecast", 25000);
           state.apiMode = true;
+          // API отвечает сразу, даже если живой пересчёт ещё идёт или источники недоступны: тогда это снимок
+          if (fc.service && fc.service.source === "snapshot") {
+            state.snapshot = true;
+            state.computing = Boolean(fc.service.refreshing);  // свежий прогноз ещё считается на сервере
+          }
           return fc;
         } catch (e) {
           console.warn("API недоступен, берём сохранённый прогноз", e);
@@ -170,7 +175,7 @@
       (stale ? `<span class="badge warn">${t.fresh_old(Math.round(ageH))}</span>` : "") +
       (noCams ? `<span class="badge warn">${t.fresh_nocams_badge}</span>` : "");
     // Пояснения под заголовком: сохранённый снимок и/или прогноз без фона CAMS (пониженная точность).
-    const msgs = [state.snapshot && t.fresh_snapshot, noCams && t.fresh_nocams].filter(Boolean);
+    const msgs = [state.snapshot && (state.computing ? t.fresh_computing : t.fresh_snapshot), noCams && t.fresh_nocams].filter(Boolean);
     const notice = $("notice");
     notice.hidden = msgs.length === 0;
     notice.textContent = msgs.join(" ");
