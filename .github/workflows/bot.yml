@@ -1,0 +1,57 @@
+# Telegram-бот уведомлений о смоге (scripts/telegram_bot.py, airai/notify.py). Сервер не нужен: бот отвечает
+# на накопившиеся команды и рассылает уведомления по расписанию.
+#
+# Включение (один раз):
+#   1. @BotFather → /newbot → токен в секрет репозитория TELEGRAM_BOT_TOKEN.
+#   2. python scripts/telegram_bot.py keygen → ключ в секрет BOT_STATE_KEY (шифрует список подписчиков).
+#   3. Переменная репозитория TELEGRAM_BOT_ENABLED = true (Settings → Secrets and variables → Actions → Variables).
+#   По желанию: переменные SITE_URL (ссылка в сообщениях) и TELEGRAM_BOT_USERNAME (кнопка на сайте).
+# Пока переменная не включена, задание не запускается и не тратит минуты Actions.
+name: Telegram bot
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"   # ответ на команды — до ~30 мин; в публичном репозитории можно чаще
+  workflow_run:
+    workflows: ["Forecast & deploy site"]
+    types: [completed]       # уведомления — сразу после свежего прогноза
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: telegram-bot
+  cancel-in-progress: false  # состояние бота пишет только один запуск за раз
+
+jobs:
+  bot:
+    if: vars.TELEGRAM_BOT_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install cryptography==51.0.1   # боту нужны только шифрование и стандартная библиотека
+      - name: Run bot
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          BOT_STATE_KEY: ${{ secrets.BOT_STATE_KEY }}
+          SITE_URL: ${{ vars.SITE_URL || 'https://m1koooo10.github.io/Almaty-Air-AI/' }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git fetch --depth=1 origin data:data || { echo "Ветки data ещё нет — дождитесь первого прогноза."; exit 0; }
+          git worktree add databranch data
+          python scripts/telegram_bot.py run --state databranch/bot/state.enc --forecast databranch/latest/forecast.json
+          cd databranch
+          git add bot/state.enc 2>/dev/null || true
+          git commit -q -m "Bot state $(date -u +%Y-%m-%dT%H:%MZ)" || { echo "no changes"; exit 0; }
+          REMOTE="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          for i in 1 2 3 4 5; do
+            git push "$REMOTE" data && break
+            git pull -q --rebase "$REMOTE" data
+          done

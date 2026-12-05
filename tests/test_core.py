@@ -294,3 +294,116 @@ def test_inversion_features():
     # старые данные без колонки инверсии: признаки пустые (CatBoost обработает NaN), остальное считается
     W2 = weather_features(w.drop(columns="inversion_dt"))
     assert W2["inv_dt"].isna().all() and W2["wind_speed_24h"].notna().iloc[-1]
+
+
+# ---------- Telegram-бот уведомлений (airai/notify.py) ----------
+
+class FakeTelegram:
+    def __init__(self, blocked=()):
+        self.sent, self.blocked = [], set(blocked)
+
+    def send(self, chat, text, keyboard=None, silent=False):
+        if chat in self.blocked:
+            return False
+        self.sent.append({"chat": chat, "text": text, "keyboard": keyboard, "silent": silent})
+        return True
+
+    def answer_callback(self, _id):
+        pass
+
+
+def _bot_forecast(p_almaly, start="2026-12-05T13:00"):
+    """Прогноз на 72 ч: у Алмалинского заданные вероятности смога, у остальных районов чисто."""
+    from datetime import datetime, timedelta
+    t0 = datetime.fromisoformat(start)
+    times = [(t0 + timedelta(hours=h)).strftime("%Y-%m-%dT%H:%M") for h in range(72)]
+    from airai.notify import DISTRICT_IDS
+    ds = []
+    for d in DISTRICT_IDS:
+        p = list(p_almaly) + [0.0] * (72 - len(p_almaly)) if d == "almaly" else [0.0] * 72
+        pm = [60.0 if v >= 0.5 else 15.0 for v in p]
+        ds.append({"id": d, "now": {"pm25": 20.0}, "pm25": pm, "p_usg": p})
+    return {"times": times, "issue_time": start, "generated_at": start + "+05:00", "districts": ds}
+
+
+def _msg(chat, text, lang="ru"):
+    return {"update_id": 1, "message": {"chat": {"id": chat}, "from": {"language_code": lang}, "text": text}}
+
+
+def _press(chat, data):
+    return {"update_id": 2, "callback_query": {"id": "q", "data": data, "message": {"chat": {"id": chat}}, "from": {}}}
+
+
+def test_bot_subscription_flow_and_privacy():
+    from airai import notify
+    api, state, fc = FakeTelegram(), {}, _bot_forecast([0.0] * 72)
+    notify.handle_update(_msg(42, "/start"), state, api, fc)
+    assert state["subs"] == {}                                   # до выбора района ничего не храним
+    assert "inline_keyboard" in api.sent[-1]["keyboard"]
+    notify.handle_update(_press(42, "d:medeu"), state, api, fc)
+    assert state["subs"]["42"] == {"lang": "ru", "d": "medeu"}  # только район и язык
+    notify.handle_update(_msg(42, "/now"), state, api, fc)
+    assert "Медеуский" in api.sent[-1]["text"]
+    notify.handle_update(_press(42, "l:kk"), state, api, fc)
+    assert state["subs"]["42"]["lang"] == "kk"
+    notify.handle_update(_msg(42, "/stop"), state, api, fc)
+    assert "42" not in state["subs"]                             # /stop удаляет запись целиком
+    notify.handle_update(_press(7, "d:../../etc"), state, api, fc)
+    assert "7" not in state["subs"]                              # чужие данные в кнопке игнорируются
+
+
+def test_bot_alert_once_per_episode_then_clear():
+    from datetime import datetime
+    from airai import notify
+    api = FakeTelegram()
+    state = {"subs": {"1": {"d": "almaly", "lang": "en"}, "2": {"d": "medeu", "lang": "ru"}}}
+    noon = datetime(2026, 12, 5, 13)
+    smog = _bot_forecast([0.0] * 5 + [0.8] * 6)
+    assert notify.notify_all(state, api, smog, noon)["alert"] == 1      # только подписчик Алмалинского
+    assert api.sent[-1]["chat"] == "1" and "smog expected" in api.sent[-1]["text"] and not api.sent[-1]["silent"]
+    longer = _bot_forecast([0.0] * 5 + [0.8] * 9)                         # тот же эпизод, но длиннее
+    assert notify.notify_all(state, api, longer, noon) == {"alert": 0, "clear": 0, "removed": 0}
+    clean = _bot_forecast([0.1] * 72)
+    assert notify.notify_all(state, api, clean, noon)["clear"] == 1       # один «отбой»
+    assert notify.notify_all(state, api, clean, noon)["clear"] == 0       # и не повторяется
+    assert notify.notify_all(state, api, smog, datetime(2026, 12, 5, 23))["alert"] == 1  # новый эпизод
+    assert api.sent[-1]["silent"]                                         # ночью — без звука
+
+
+def test_bot_removes_blocked_users():
+    from datetime import datetime
+    from airai import notify
+    state = {"subs": {"1": {"d": "almaly", "lang": "ru"}}}
+    stats = notify.notify_all(state, FakeTelegram(blocked={"1"}), _bot_forecast([0.9] * 10), datetime(2026, 12, 5, 13))
+    assert stats["removed"] == 1 and state["subs"] == {}
+
+
+def test_bot_state_is_encrypted(tmp_path):
+    from cryptography.fernet import Fernet
+    from airai.notify import StateStore
+    key = Fernet.generate_key()
+    st = StateStore(tmp_path / "state.enc", key)
+    st.save({"offset": 5, "subs": {"123456789": {"d": "almaly", "lang": "ru"}}})
+    raw = (tmp_path / "state.enc").read_bytes()
+    assert b"123456789" not in raw and b"almaly" not in raw        # в файле нет открытых данных
+    assert st.load()["subs"]["123456789"]["d"] == "almaly"
+    with pytest.raises(Exception):
+        StateStore(tmp_path / "state.enc", Fernet.generate_key()).load()  # чужим ключом не прочитать
+
+
+def test_bot_texts_exist_for_all_languages():
+    from airai import notify
+    keys = set(notify.T["ru"])
+    for lang in notify.LANGS:
+        assert set(notify.T[lang]) == keys
+        fc = _bot_forecast([0.0] * 3 + [0.7] * 4)
+        ep = notify.episode(fc, "almaly")
+        assert notify.NAMES["almaly"][lang] in notify.alert_text(fc, "almaly", ep, lang, "https://x")
+
+
+def test_bot_deep_link_from_site_subscribes():
+    from airai import notify
+    api, state = FakeTelegram(), {}
+    notify.handle_update(_msg(5, "/start bostandyk", lang="kk"), state, api, _bot_forecast([0.0] * 72))
+    assert state["subs"]["5"] == {"lang": "kk", "d": "bostandyk"}
+    assert "Бостандық" in api.sent[-1]["text"]

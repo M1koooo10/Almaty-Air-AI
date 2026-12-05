@@ -385,6 +385,14 @@
     }).join("");
 
     $("d-tips").innerHTML = tips(d);
+    // Кнопка подписки на уведомления: ссылка t.me/<бот>?start=<район> сразу подписывает на открытый район.
+    const tg = state.fc.notify && state.fc.notify.telegram;
+    const tgLink = $("tg-link");
+    tgLink.hidden = !tg;
+    if (tg) {
+      tgLink.href = `${tg}?start=${encodeURIComponent(d.id)}`;
+      $("tg-text").textContent = t.notify_btn(districtName(d));
+    }
     $("d-tips").querySelectorAll(".tip").forEach((el, i) => el.style.setProperty("--i", i));
 
     const f = d.explain.factors.filter((x) => Math.abs(x.effect_pct) >= 1).slice(0, 6);

@@ -5,6 +5,8 @@
 """
 from __future__ import annotations
 
+import json
+import os
 import shutil
 import sys
 from pathlib import Path
@@ -22,6 +24,13 @@ def main() -> None:
     shutil.copy(DATA_DIR / "almaty_districts.geojson", out / "districts.geojson")
     shutil.copy(MODELS_DIR / "metrics.json", out / "model.json")
     forecast_main()
+    # Кнопка «Уведомления в Telegram» на сайте появляется, только если задано имя бота (переменная репозитория).
+    bot = os.environ.get("TELEGRAM_BOT_USERNAME", "").strip().lstrip("@")
+    if bot:
+        fc_path = out / "forecast.json"
+        fc = json.loads(fc_path.read_text("utf-8"))
+        fc["notify"] = {"telegram": f"https://t.me/{bot}"}
+        fc_path.write_text(json.dumps(fc, ensure_ascii=False, separators=(",", ":")), "utf-8")
 
 
 if __name__ == "__main__":

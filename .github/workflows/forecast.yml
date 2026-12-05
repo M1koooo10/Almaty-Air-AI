@@ -31,6 +31,8 @@ jobs:
       - name: Tests
         run: python -m pytest -q
       - name: Build forecast
+        env:
+          TELEGRAM_BOT_USERNAME: ${{ vars.TELEGRAM_BOT_ENABLED == 'true' && vars.TELEGRAM_BOT_USERNAME || '' }}
         run: python scripts/build_static.py
       - uses: actions/upload-pages-artifact@v5
         with:
@@ -54,10 +56,17 @@ jobs:
             git worktree add --orphan -b data archive
           fi
           python scripts/archive_forecast.py archive
+          # полный свежий прогноз — для Telegram-бота (.github/workflows/bot.yml)
+          mkdir -p archive/latest && cp web/data/forecast.json archive/latest/forecast.json
           cd archive
           git add -A
           git commit -q -m "Forecast $(date -u +%Y-%m-%dT%H:%MZ)" || { echo "no changes"; exit 0; }
-          git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" data
+          # в ветку data пишет и бот — при гонке подтягиваем его коммит и повторяем
+          REMOTE="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          for i in 1 2 3 4 5; do
+            git push "$REMOTE" data && break
+            git pull -q --rebase "$REMOTE" data
+          done
 
   deploy:
     needs: build
