@@ -240,7 +240,9 @@ python scripts/fetch_history.py     # история погоды и PM2.5 + а�
 python -m airai.train               # обучение, веса гибрида, метрики (~1–2 мин)
 python scripts/build_static.py      # прогноз и данные для сайта в web/data/
 python -m pytest                    # тесты
-ruff check .                        # линтер (настройки — ruff.toml; в CI — .github/workflows/lint.yml)
+ruff check .                        # линтер (настройки — ruff.toml)
+# В CI (.github/workflows/ci.yml) линтер и тесты идут на каждый push и PR; прогноз после
+# изменения кода публикуется только когда CI на main зелёный.
 ```
 
 Workflow `.github/workflows/retrain.yml` повторяет это раз в месяц.
@@ -378,7 +380,7 @@ scripts/          загрузка данных, сборка статическ
 models/           модель, квантильная модель и калибровка интервала, веса гибрида, метрики
 data/             границы районов, история для обучения
 tests/            pytest
-.github/workflows прогноз каждые 3 ч → GitHub Pages + архив в ветку data; сторож свежести; Telegram-бот; ежемесячное переобучение с контролем качества
+.github/workflows CI (ruff + pytest) на push/PR; прогноз каждые 3 ч и после зелёного CI → GitHub Pages + архив в ветку data; сторож свежести; Telegram-бот; ежемесячное переобучение с контролем качества
 ```
 
 ## Ограничения и этика

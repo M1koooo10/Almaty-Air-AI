@@ -5,9 +5,12 @@ name: Forecast & deploy site
 on:
   schedule:
     - cron: "15 */3 * * *"
-  push:
+  # после изменения кода — только когда CI (ruff + pytest, ci.yml) на main прошёл: сломанный коммит не попадёт на сайт
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
     branches: [main]
-  workflow_dispatch:
+  workflow_dispatch:   # вручную и от сторожа свежести (watchdog.yml)
 
 permissions:
   contents: write   # пуш архива в ветку data
@@ -21,6 +24,8 @@ concurrency:
 
 jobs:
   build:
+    # из CI запускаемся только после успешной проверки; push в другие ветки и PR сюда не доходят
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -29,8 +34,6 @@ jobs:
           python-version: "3.12"
           cache: pip
       - run: pip install -r requirements.txt
-      - name: Tests
-        run: python -m pytest -q
       - name: Build forecast
         env:
           TELEGRAM_BOT_USERNAME: ${{ vars.TELEGRAM_BOT_ENABLED == 'true' && vars.TELEGRAM_BOT_USERNAME || '' }}

@@ -1,0 +1,44 @@
+# Проверка кода на каждый push и pull request: линтер (ruff, ruff.toml) и тесты (pytest) — параллельно.
+# Прогноз (forecast.yml) после изменения кода запускается только когда CI на main зелёный, поэтому сломанный
+# коммит не попадёт на сайт. Плановые прогнозы тесты не гоняют: код с последней проверки не менялся.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true   # новый пуш в ту же ветку отменяет устаревшую проверку
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install ruff==0.17.6
+      - run: ruff check --output-format=github .   # замечания — прямо в коде на странице коммита/PR
+
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Tests (любое предупреждение — ошибка)
+        run: >-
+          python -m pytest -q -W error
+          -W "ignore:The opentelemetry._logs module is deprecated:DeprecationWarning"
