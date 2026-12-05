@@ -4,6 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#FBF6EF">
+  <!-- приложение (PWA): установка на телефон и работа без сети с последним прогнозом (sw.js) -->
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Almaty Air">
+  <meta name="mobile-web-app-capable" content="yes">
   <title>Almaty Air AI — прогноз загрязнения воздуха по районам</title>
   <meta name="description" content="Искусственный интеллект прогнозирует уровень PM2.5 в каждом районе Алматы на 72 часа вперёд на основе погоды, исторических данных и городских датчиков.">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M2 26 L11 10 L15 16 L20 7 L30 26Z' fill='%237B6A8E'/><path d='M17 12 L20 7 L23 12Z' fill='white'/><rect x='0' y='20' width='32' height='12' fill='%23D9B68A' opacity='.85'/></svg>">
@@ -242,6 +248,7 @@
     <div class="foot-links">
       <a href="https://github.com/M1koooo10/Almaty-Air-AI" rel="noopener">GitHub</a>
       <button type="button" class="linklike" id="api-open" data-i18n="foot_api">API и данные</button>
+      <button type="button" class="linklike" id="install-btn" data-i18n="install_btn" hidden>Установить приложение</button>
     </div>
   </footer>
 

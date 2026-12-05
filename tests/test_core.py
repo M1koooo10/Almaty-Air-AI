@@ -717,3 +717,46 @@ def test_js_and_python_agree_on_district():
     assert not diff, f"JS и Python расходятся: {diff[:5]}"
     assert sum(x is not None for x in py) > 500        # проверка реально задела точки внутри районов
     assert js[-5:] == ["bostandyk", "almaly", "auezov", "turksib", None]
+
+
+# ---------- приложение (PWA): service worker и манифест (4.3) ----------
+
+def test_service_worker_precaches_current_assets():
+    import re
+    web = Path(__file__).resolve().parents[1] / "web"
+    html = (web / "index.html").read_text("utf-8")
+    sw = (web / "sw.js").read_text("utf-8")
+    versions = set(re.findall(r'\?v=(\d+)"', html))
+    assert len(versions) == 1, f"в index.html разные версии ресурсов: {versions}"
+    version = versions.pop()
+    assert re.search(rf'const VERSION = "{version}";', sw), "VERSION в sw.js не совпадает с ?v= в index.html"
+
+    shell_block = re.search(r"const SHELL = \[(.*?)\];", sw, re.S).group(1)
+    shell = {s.replace("${VERSION}", version) for s in re.findall(r'["`]([^"`]+)["`]', shell_block)}
+    tags = re.findall(r"<(?:script|link)\b[^>]*>", html)
+    local = {m for t in tags for m in re.findall(r'(?:src|href)="([^":#]+)"', t)
+             if "preconnect" not in t and not m.startswith("data/")}
+    assert local <= shell, f"не кэшируются для работы без сети: {sorted(local - shell)}"
+    for f in shell - {"./"}:
+        assert (web / f.split("?")[0]).exists(), f"в кэше несуществующий файл: {f}"
+
+    cdn_page = {m for t in tags for m in re.findall(r'(?:src|href)="(https://cdnjs[^"]+)"', t)}
+    cdn_sw = set(re.findall(r'"(https://cdnjs[^"]+)"', sw))
+    assert cdn_page == cdn_sw, f"CDN в sw.js и index.html расходятся: {cdn_page ^ cdn_sw}"
+
+
+def test_manifest_icons_exist_with_declared_sizes():
+    import struct
+    web = Path(__file__).resolve().parents[1] / "web"
+    man = json.loads((web / "manifest.webmanifest").read_text("utf-8"))
+    assert man["display"] == "standalone" and man["start_url"] == "./"
+    purposes = set()
+    for icon in man["icons"]:
+        data = (web / icon["src"]).read_bytes()
+        assert data[:8] == b"\x89PNG\r\n\x1a\n"
+        w, h = struct.unpack(">II", data[16:24])                   # размер из заголовка IHDR
+        assert f"{w}x{h}" == icon["sizes"], icon["src"]
+        purposes.add(icon.get("purpose", "any"))
+    assert {"any", "maskable"} <= purposes
+    sizes = {i["sizes"] for i in man["icons"]}
+    assert {"192x192", "512x512"} <= sizes                          # минимум для установки в Chrome

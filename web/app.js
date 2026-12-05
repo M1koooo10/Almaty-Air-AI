@@ -174,6 +174,7 @@
       `<span class="badge${stale ? " warn" : ""}"><i class="pulse" aria-hidden="true"></i>${t.fresh_updated(fmtFull(fc.generated_at.slice(0, 16)))}</span>` +
       `<span class="badge">${t.fresh_sensors(fc.city.sensors_total, listed)}</span>` +
       (stale ? `<span class="badge warn">${t.fresh_old(Math.round(ageH))}</span>` : "") +
+      (navigator.onLine === false ? `<span class="badge warn">${t.offline_badge}</span>` : "") +
       (noCams ? `<span class="badge warn">${t.fresh_nocams_badge}</span>` : "");
     // Пояснения под заголовком: сохранённый снимок и/или прогноз без фона CAMS (пониженная точность).
     const msgs = [state.snapshot && (state.computing ? t.fresh_computing : t.fresh_snapshot), noCams && t.fresh_nocams].filter(Boolean);
@@ -200,6 +201,7 @@
     L.tileLayer(`${esri}/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}`, {
       maxZoom: 16,
       attribution: 'Tiles &copy; Esri &mdash; Esri, HERE, Garmin, &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+      crossOrigin: true,  // CORS: плитки кэшируются service worker'ом обычными ответами (без сети видна просмотренная карта)
     }).addTo(map);
     geoLayer = L.geoJSON(state.geo, {
       style: () => ({ weight: 1.5, color: "#fff", fillOpacity: 0.55 }),
@@ -316,6 +318,34 @@
         <i style="background:${COLOR[c]}"></i><span class="s-name">${t.cat[c]}</span>
         <span class="s-pm">${range} ${t.unit}</span><span class="s-aqi">AQI ${AQI_RANGES[i]}</span></li>`;
     }).join("");
+  }
+
+  // ---------- приложение (PWA): работа без сети и установка ----------
+  function initPwa() {
+    // service worker кэширует сайт и последний прогноз (web/sw.js); file:// и старые браузеры — без него
+    if ("serviceWorker" in navigator && location.protocol !== "file:") {
+      window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => { /* сайт работает и без него */ }));
+    }
+    // сеть пропала или вернулась — обновить значок «нет сети» у свежести прогноза
+    const onNet = () => { if (state.fc) renderFresh(); };
+    window.addEventListener("online", onNet);
+    window.addEventListener("offline", onNet);
+    // кнопка «Установить приложение» — только когда браузер сам предлагает установку (Chrome, Edge, Android)
+    let deferred = null;
+    const btn = $("install-btn");
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      deferred = e;
+      btn.hidden = false;
+    });
+    btn.addEventListener("click", async () => {
+      if (!deferred) return;
+      deferred.prompt();
+      await deferred.userChoice.catch(() => null);
+      deferred = null;
+      btn.hidden = true;
+    });
+    window.addEventListener("appinstalled", () => { btn.hidden = true; });
   }
 
   // ---------- «Мой район»: геолокация браузера ----------
@@ -771,6 +801,7 @@
     $("play").addEventListener("click", togglePlay);
     $("show-sensors").addEventListener("change", renderSensors);
     $("geo-btn").addEventListener("click", locate);
+    initPwa();
     $("rank").addEventListener("click", (e) => { const b = e.target.closest("button[data-id]"); if (b) select(b.dataset.id); });
     initDialog();
     applyLang();

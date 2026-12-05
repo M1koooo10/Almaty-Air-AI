@@ -1,0 +1,20 @@
+{
+  "name": "Almaty Air AI — прогноз загрязнения воздуха",
+  "short_name": "Almaty Air",
+  "description": "Прогноз PM2.5 по районам Алматы на 72 часа: карта, риск смога, лучшее время для прогулки.",
+  "lang": "ru",
+  "dir": "ltr",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#FBF6EF",
+  "theme_color": "#FBF6EF",
+  "categories": ["weather", "health", "utilities"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
