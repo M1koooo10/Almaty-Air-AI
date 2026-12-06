@@ -1,31 +1,31 @@
 {
- "generated_at": "2026-12-06T02:18",
- "records": 12,
+ "generated_at": "2026-12-06T05:33",
+ "records": 13,
  "period": [
   "2026-12-05T14:00",
-  "2026-12-06T07:00"
+  "2026-12-06T10:00"
  ],
- "pairs": 528,
+ "pairs": 624,
  "min_obs_sensors": 3,
  "overall": {
-  "forecast": 10.13,
-  "model_only": 9.88,
+  "forecast": 10.59,
+  "model_only": 10.42,
   "persistence": 7.34
  },
  "by_horizon": [
   {
    "h": "1-6",
-   "n": 360,
+   "n": 368,
    "forecast": 9.12,
-   "model_only": 8.05,
-   "persistence": 7.17
+   "model_only": 8.09,
+   "persistence": 7.27
   },
   {
    "h": "7-24",
-   "n": 168,
-   "forecast": 12.31,
-   "model_only": 13.81,
-   "persistence": 7.7
+   "n": 256,
+   "forecast": 12.71,
+   "model_only": 13.77,
+   "persistence": 7.45
   },
   {
    "h": "25-48",
@@ -45,11 +45,11 @@
  "decay_current": {
   "floor": 0.3,
   "tau_h": 6.0,
-  "mae": 9.62
+  "mae": 10.16
  },
  "decay_fitted": {
   "floor": 0.3,
   "tau_h": 3.0,
-  "mae": 9.35
+  "mae": 9.93
  }
 }
