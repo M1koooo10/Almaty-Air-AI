@@ -554,6 +554,7 @@
     styleDistricts();
     renderRanking();
     renderPanel(true);
+    renderVerification();
   }
 
   // Бытовые подсказки на 48 часов: лучшее двухчасовое окно днём (07–22) и самое грязное трёхчасовое окно.
@@ -873,7 +874,90 @@
     });
   }
 
+  // ---------- прогноз против факта (data/verification.json, пишет scripts/archive_forecast.py) ----------
+  const VF_FEW_DAYS = 14;   // меньше двух недель архива — честно предупреждаем, что выводы делать рано
+  function renderVerification() {
+    const box = $("vf");
+    const v = state.vf;
+    if (v === undefined) return;          // ещё грузится
+    const t = T();
+    box.hidden = false;
+    if (!v || !v.pairs) {
+      ["vf-lead", "vf-cards", "vf-dname", "vf-table"].forEach((id) => { $(id).innerHTML = ""; });
+      $("vf-chart").parentElement.hidden = true;
+      $("vf-note").textContent = t.vf_none;
+      return;
+    }
+    const [a, b] = v.period;
+    $("vf-lead").textContent = t.vf_lead(fmtFull(a), fmtFull(b), v.records, v.pairs.toLocaleString(t.locale === "kk-KZ" ? "ru-RU" : t.locale));
+    const keys = ["forecast", "model_only", "persistence"];
+    const best = keys.reduce((x, k) => (v.overall[k] < v.overall[x] ? k : x), keys[0]);
+    $("vf-cards").innerHTML = keys.map((k) => `<div class="vf-card${k === best ? " best" : ""}"><b>${num(v.overall[k], 1)}</b><span>${t.vf_cards[k]}</span></div>`).join("") +
+      `<p class="muted small vf-cap">${t.vf_mae}</p>`;
+
+    const spanH = Math.round((asDate(b) - asDate(a)) / 3600000);
+    const span = spanH >= 48 ? t.vf_days(Math.round(spanH / 24)) : t.vf_hours(spanH);
+    $("vf-note").textContent = `${spanH < VF_FEW_DAYS * 24 ? `${t.vf_few(span)} ` : ""}${t.vf_note}`;
+
+    const ids = Object.keys(v.by_district || {});
+    const name = (id) => { const d = state.fc && byId(id); return d ? districtName(d) : id; };
+    $("vf-table").innerHTML = `<thead><tr>${t.vf_cols.map((c) => `<th scope="col">${c}</th>`).join("")}</tr></thead><tbody>${
+      ids.map((id) => {
+        const r = v.by_district[id];
+        const win = keys.reduce((x, k) => (r[k] != null && r[k] < r[x] ? k : x), keys[0]);
+        return `<tr data-id="${esc(id)}" class="${id === state.sel ? "sel" : ""}"><th scope="row">${esc(name(id))}</th><td>${r.n}</td>${
+          keys.map((k) => `<td class="${k === win ? "win" : ""}">${r[k] == null ? "–" : num(r[k], 1)}</td>`).join("")}</tr>`;
+      }).join("")}</tbody>`;
+
+    const series = (v.series && v.series.districts && v.series.districts[state.sel]) || [];
+    $("vf-dname").textContent = t.vf_chart(name(state.sel));
+    $("vf-chart").parentElement.hidden = !hasCharts() || !series.length;
+    if (!hasCharts() || !series.length) return;
+    const leads = v.series.leads;
+    const { ink, persist: haze, accent } = PAL;
+    const styles = [{ color: accent, dash: [] }, { color: haze, dash: [5, 4] }];
+    // ось времени — настоящие часы: пропуски между выпусками видны, а не схлопываются
+    const t0 = asDate(series[0][0]);
+    const hx = (iso) => Math.round((asDate(iso) - t0) / 3600000);
+    const isoAt = (x) => new Date(t0.getTime() + x * 3600000).toISOString().slice(0, 16);
+    // разрыв линии там, где снимков не было дольше 4 ч: не рисуем того, чего не измеряли
+    const pts = (col) => series.filter((p) => p[col] != null).map((p) => ({ x: hx(p[0]), y: p[col] }))
+      .flatMap((pt, i, arr) => (i && pt.x - arr[i - 1].x > 4 ? [{ x: pt.x - 1, y: null }, pt] : [pt]));
+    if (charts.vf) charts.vf.destroy();
+    charts.vf = new Chart($("vf-chart"), {
+      type: "line",
+      data: {
+        datasets: [
+          { label: t.vf_fact, data: pts(1), borderColor: ink, backgroundColor: ink, borderWidth: 2, pointRadius: 3, tension: 0.2 },
+          ...leads.map((h, i) => ({
+            label: t.vf_lead_lbl(h), data: pts(2 + i),
+            borderColor: styles[i % 2].color, backgroundColor: styles[i % 2].color, borderDash: styles[i % 2].dash,
+            borderWidth: 2, pointRadius: 2, tension: 0.2,
+          })).filter((ds) => ds.data.length),   // выпусков с такой заблаговременностью ещё нет — линии нет
+        ],
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false, animation: animated() ? { duration: 700, easing: "easeOutQuart" } : false,
+        interaction: { mode: "x", intersect: false },
+        scales: {
+          x: { type: "linear", min: 0, max: hx(series[series.length - 1][0]), grid: { display: false },
+            ticks: { maxTicksLimit: small() ? 4 : 7, maxRotation: 0, font: { size: 11 }, stepSize: 3,
+              callback: (x) => fmt(isoAt(x), { weekday: "short", hour: "2-digit" }) } },
+          y: { min: 0, grid: { color: PAL.grid }, title: { display: !small(), text: t.chart_pm, font: { size: 11 } } },
+        },
+        plugins: {
+          legend: { position: "bottom", labels: { boxWidth: 18, boxHeight: 2, font: { size: small() ? 11 : 12 } } },
+          tooltip: { callbacks: {
+            title: (it) => fmtFull(isoAt(it[0].parsed.x)),
+            label: (it) => `${it.dataset.label}: ${it.parsed.y == null ? "–" : round(it.parsed.y)} ${t.unit}`,
+          } },
+        },
+      },
+    });
+  }
+
   function renderAll() {
+    renderVerification();
     renderHero();
     renderFresh();
     renderTicks();
@@ -956,6 +1040,7 @@
     $("geo-btn").addEventListener("click", locate);
     initPwa();
     $("rank").addEventListener("click", (e) => { const b = e.target.closest("button[data-id]"); if (b) select(b.dataset.id); });
+    $("vf-table").addEventListener("click", (e) => { const r = e.target.closest("tr[data-id]"); if (r && state.fc && byId(r.dataset.id)) select(r.dataset.id); });
     initDialog();
     applyLang();
 
@@ -985,7 +1070,11 @@
         showModelError();
       }
     })();
-    await Promise.all([fcTask, modelTask]);
+    // сверка с датчиками не мешает остальному: нет файла — блок честно скажет, что её пока нет
+    const vfTask = getJSON("data/verification.json", 10000)
+      .then((v) => { state.vf = v; }, () => { state.vf = null; })
+      .then(() => renderVerification());
+    await Promise.all([fcTask, modelTask, vfTask]);
   }
 
   start();

@@ -3,7 +3,8 @@
 Запуск:  python scripts/archive_forecast.py [папка_архива]   (по умолчанию ./archive)
 Берёт:   web/data/forecast.json  (его пишет scripts/build_static.py)
 Пишет:   <архив>/forecasts/ГГГГ/ММ/ГГГГ-ММ-ДДTЧЧ.json.gz,  <архив>/verification.json
-         и web/data/sensor_history.json — показания датчиков за сутки для карты сайта
+         и для сайта: web/data/sensor_history.json — показания датчиков за сутки (карта),
+         web/data/verification.json — сверка с датчиками и «обещали / было» по районам
 
 В GitHub Actions папка архива — рабочее дерево ветки `data` (см. .github/workflows/forecast.yml).
 """
@@ -16,7 +17,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from airai.archive import load_records, save_record, sensor_history, verify
+from airai.archive import actual_vs_forecast, load_records, save_record, sensor_history, verify
 from airai.config import WEB_DIR
 from airai.forecast import DECAY_FLOOR, DECAY_TAU_H
 
@@ -34,6 +35,12 @@ def main() -> None:
     if report.get("overall"):
         print("  MAE vs sensors:", report["overall"])
         print("  decay current:", report["decay_current"], " fitted:", report.get("decay_fitted"))
+
+    site = {**report, "series": actual_vs_forecast(records)}
+    vpath = WEB_DIR / "data" / "verification.json"
+    vpath.write_text(json.dumps(site, ensure_ascii=False, separators=(",", ":")), "utf-8")
+    print(f"site verification: {sum(len(v) for v in site['series']['districts'].values())} points, "
+          f"{vpath.stat().st_size} bytes")
 
     hist = sensor_history(records)
     out = WEB_DIR / "data" / "sensor_history.json"

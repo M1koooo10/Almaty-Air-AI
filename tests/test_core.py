@@ -876,3 +876,25 @@ def test_sensor_correction_check_on_synthetic_colocation():
     better = {"all": {"epa": {"mae": 5.0}, "local_cv": {"mae": 3.5}},
               "smog_days": {"epa": {"mae": 9.0}, "local_cv": {"mae": 8.0}}}
     assert calibration.verdict(same)["keep_epa"] and not calibration.verdict(better)["keep_epa"]
+
+
+def test_forecast_vs_actual_for_site(tmp_path):
+    """«Прогноз против факта» (airai/archive.py): что обещали за ~6 и ~24 ч, ошибка по районам."""
+    from airai import archive
+    # выпуски каждые 3 ч сутки с лишним; прогноз на h часов вперёд = 100 + h, факт (датчики) = 20 + номер выпуска
+    issues = [f"2026-12-0{1 + i // 8}T{(i % 8) * 3:02d}:00" for i in range(10)]
+    for i, issue in enumerate(issues):
+        fc = _fake_forecast(issue, 20.0 + i, 25.0, 15.0)
+        fc["districts"][0]["pm25"] = [100.0 + h for h in range(1, 73)]
+        archive.save_record(tmp_path, fc)
+    recs = archive.load_records(tmp_path)
+    s = archive.actual_vs_forecast(recs, hours=72, leads=(24, 6), tol=3)
+    pts = {p[0]: p[1:] for p in s["districts"]["almaly"]}
+    assert s["leads"] == [24, 6] and len(pts) == 10
+    assert pts["2026-12-01T00:00"] == [20.0, None, None]          # раньше прогнозов не было
+    assert pts["2026-12-01T06:00"] == [22.0, None, 106.0]         # за 6 ч: выпуск 00:00, h=6
+    assert pts["2026-12-02T03:00"] == [29.0, 124.0, 106.0]        # за сутки: выпуск 01T03, h=24
+    rep = archive.verify(recs, (0.3, 6.0))
+    assert rep["by_district"]["almaly"]["n"] == rep["pairs"] > 0
+    assert set(rep["by_district"]["almaly"]) == {"n", "forecast", "model_only", "persistence"}
+    assert archive.actual_vs_forecast([])["districts"] == {}
