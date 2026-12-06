@@ -898,3 +898,38 @@ def test_forecast_vs_actual_for_site(tmp_path):
     assert rep["by_district"]["almaly"]["n"] == rep["pairs"] > 0
     assert set(rep["by_district"]["almaly"]) == {"n", "forecast", "model_only", "persistence"}
     assert archive.actual_vs_forecast([])["districts"] == {}
+
+
+def test_tpp2_before_after_finds_planted_effect_and_no_placebo():
+    """ТЭЦ-2 на газ (airai/tpp2.py): январь–март «после» против «до» находит заложенный эффект, плацебо — нет."""
+    from airai import tpp2
+    rng = np.random.default_rng(0)
+
+    def frame(start, end, effect_from=None):
+        idx = pd.date_range(start, end, freq="D")
+        w = pd.DataFrame({c: rng.normal(size=len(idx)) for c in tpp2.WEATHER}, index=idx)
+        y = 0.4 + 0.3 * w["inversion_dt"] - 0.2 * w["wind_speed_10m"] + rng.normal(0, 0.03, len(idx))
+        if effect_from:
+            y = y + np.where(idx >= effect_from, np.log(0.8), 0.0)   # газ снизил отношение на 20%
+        return w.assign(y=y, heating=heating_season(idx))
+
+    d = frame("2026-01-01", "2027-03-31", effect_from="2027-01-01")
+    ref = frame("2023-01-01", "2025-03-31")                          # «станция»: годы без перехода
+    r = tpp2.analyze(d, ref, n_boot=100)
+    assert r["status"] == "ok" and r["days"]["after"] == 90
+    assert r["after"]["change_pct"] == pytest.approx(-20, abs=3) and r["after"]["significant"]
+    assert abs(r["placebo_seasons"]["change_pct"]) < 2
+    assert [y["years"] for y in r["year_to_year_reference"]] == ["2023→2024", "2024→2025"]
+    assert all(abs(v) < 2 for v in r["natural_range_pct"])
+    # пока января–марта 2027 меньше 30 суток — выводов нет
+    early = tpp2.analyze(d[d.index < "2027-01-15"], ref, n_boot=50)
+    assert early["after"] is None and early["status"].startswith("мало данных")
+
+
+def test_openaq_daily_parse_drops_incomplete_days():
+    from airai.openaq import parse_days
+    day = lambda d, v, cov: {"value": v, "coverage": {"percentComplete": cov},  # noqa: E731
+                             "period": {"datetimeFrom": {"local": f"{d}T00:00:00+05:00"}}}
+    s = parse_days([day("2026-01-02", 40.0, 100), day("2026-01-01", 30.0, 90), day("2026-01-03", 50.0, 29),
+                    day("2026-01-04", -999.0, 100)])
+    assert list(s.index.strftime("%Y-%m-%d")) == ["2026-01-01", "2026-01-02"] and list(s) == [30.0, 40.0]

@@ -1,0 +1,61 @@
+{
+ "generated_at": "2026-12-06T17:09",
+ "sensors": 151,
+ "first_turbine": "2026-11-25",
+ "full_switch": "2026-12-31",
+ "window": "январь–март 2026 против 2027",
+ "data_until": "2026-11-30",
+ "days": {
+  "before": 90,
+  "after": 0
+ },
+ "placebo_seasons": {
+  "days_before": 105,
+  "days_after": 41,
+  "ratio_median_before": 1.214,
+  "ratio_median_after": 1.342,
+  "weather_r2_before": 0.65,
+  "change_pct": 32.6,
+  "ci95_pct": [
+   4.2,
+   73.5
+  ],
+  "significant": true
+ },
+ "year_to_year_reference": [
+  {
+   "years": "2023→2024",
+   "days_before": 45,
+   "days_after": 82,
+   "ratio_median_before": 0.956,
+   "ratio_median_after": 1.516,
+   "weather_r2_before": 0.682,
+   "change_pct": 48.5,
+   "ci95_pct": [
+    16.7,
+    99.4
+   ],
+   "significant": true
+  },
+  {
+   "years": "2024→2025",
+   "days_before": 82,
+   "days_after": 90,
+   "ratio_median_before": 1.516,
+   "ratio_median_after": 1.412,
+   "weather_r2_before": 0.467,
+   "change_pct": -44.2,
+   "ci95_pct": [
+    -58.8,
+    -23.6
+   ],
+   "significant": true
+  }
+ ],
+ "natural_range_pct": [
+  -44.2,
+  48.5
+ ],
+ "after": null,
+ "status": "мало данных после перехода: 0 сут января–марта 2027 из 30 нужных; повторить после 1 апреля 2027"
+}

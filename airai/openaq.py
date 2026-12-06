@@ -122,11 +122,43 @@ def _key_from_dotenv() -> str | None:
     return None
 
 
-def find_locations(lat0: float, lon0: float, lat1: float, lon1: float) -> list[dict]:
-    """Станции OpenAQ в прямоугольнике (нужен ключ API в OPENAQ_API_KEY)."""
+def _api(path: str, key: str) -> dict:
+    return json.loads(_get(f"{API}/{path}", headers={"X-API-Key": key}))
+
+
+def api_key() -> str:
     key = os.environ.get("OPENAQ_API_KEY") or _key_from_dotenv()
     if not key:
-        raise RuntimeError("Поиск станций требует ключа OpenAQ API: переменная OPENAQ_API_KEY или строка в файле .env")
+        raise RuntimeError("Нужен ключ OpenAQ API: переменная OPENAQ_API_KEY или строка в файле .env")
+    return key
+
+
+def parse_days(results: list[dict], min_coverage: float = 75.0) -> pd.Series:
+    """Суточные средние API v3 (/sensors/{id}/days) → ряд по местной дате; дни с покрытием < min_coverage% отброшены."""
+    rows = {}
+    for r in results:
+        cov = (r.get("coverage") or {}).get("percentComplete") or 0
+        v = r.get("value")
+        if v is None or cov < min_coverage or not (0 <= v < 1000):
+            continue
+        rows[pd.Timestamp(r["period"]["datetimeFrom"]["local"][:10])] = float(v)
+    return pd.Series(rows, dtype=float).sort_index()
+
+
+def location_daily(location_id: int, key: str, parameters: tuple[str, ...] = ("pm25", "relativehumidity")) -> pd.DataFrame:
+    """Суточные средние станции по API v3: столбец на каждое вещество из parameters (вся история одним запросом)."""
+    loc = _api(f"locations/{location_id}", key)["results"][0]
+    cols = {}
+    for s in loc.get("sensors", []):
+        name = s["parameter"]["name"]
+        if name in parameters and name not in cols:
+            cols[name] = parse_days(_api(f"sensors/{s['id']}/days?limit=1000", key)["results"])
+    return pd.DataFrame(cols)
+
+
+def find_locations(lat0: float, lon0: float, lat1: float, lon1: float) -> list[dict]:
+    """Станции OpenAQ в прямоугольнике (нужен ключ API в OPENAQ_API_KEY)."""
+    key = api_key()
     out, page = [], 1
     while True:
         q = urllib.parse.urlencode({"bbox": f"{lon0},{lat0},{lon1},{lat1}", "limit": 1000, "page": page})
