@@ -1,31 +1,31 @@
 {
- "generated_at": "2026-12-05T20:24",
- "records": 11,
+ "generated_at": "2026-12-06T02:18",
+ "records": 12,
  "period": [
   "2026-12-05T14:00",
-  "2026-12-06T01:00"
+  "2026-12-06T07:00"
  ],
- "pairs": 440,
+ "pairs": 528,
  "min_obs_sensors": 3,
  "overall": {
-  "forecast": 10.2,
-  "model_only": 9.71,
-  "persistence": 7.17
+  "forecast": 10.13,
+  "model_only": 9.88,
+  "persistence": 7.34
  },
  "by_horizon": [
   {
    "h": "1-6",
-   "n": 352,
-   "forecast": 9.15,
-   "model_only": 8.02,
-   "persistence": 7.08
+   "n": 360,
+   "forecast": 9.12,
+   "model_only": 8.05,
+   "persistence": 7.17
   },
   {
    "h": "7-24",
-   "n": 88,
-   "forecast": 14.36,
-   "model_only": 16.48,
-   "persistence": 7.52
+   "n": 168,
+   "forecast": 12.31,
+   "model_only": 13.81,
+   "persistence": 7.7
   },
   {
    "h": "25-48",
@@ -45,8 +45,11 @@
  "decay_current": {
   "floor": 0.3,
   "tau_h": 6.0,
-  "mae": 9.55
+  "mae": 9.62
  },
- "decay_fitted": null,
- "decay_note": "нужно ≥ 500 пар для подбора, сейчас 440"
+ "decay_fitted": {
+  "floor": 0.3,
+  "tau_h": 3.0,
+  "mae": 9.35
+ }
 }
