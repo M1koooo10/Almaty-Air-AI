@@ -1,6 +1,8 @@
 """Скачивает историю PM2.5 станций OpenAQ из открытого архива (без ключа).
 
     python scripts/fetch_openaq.py                 → data/raw/openaq_8876.csv.gz (эталонная станция AirNow)
+    python scripts/fetch_openaq.py 3243331         → датчик AirGradient «Qapparov» (сырой PM2.5 + влажность,
+                                                      нужен для python scripts/check_sensor_correction.py)
     python scripts/fetch_openaq.py 8876 12345      → указанные станции
     OPENAQ_API_KEY=… python scripts/fetch_openaq.py --find   → список станций OpenAQ в Алматы (нужен ключ)
 """
@@ -26,10 +28,12 @@ def main() -> None:
     ids = [int(a) for a in args] or [openaq.REFERENCE_STATION["id"]]
     RAW_DIR.mkdir(parents=True, exist_ok=True)
     for loc in ids:
-        s = openaq.fetch_station(loc)
+        df = openaq.fetch_station(loc)
         path = openaq.station_path(loc)
-        s.round(1).to_frame().to_csv(path, compression={"method": "gzip", "mtime": 0})
-        print(f"{loc}: {len(s)} hours, {s.index.min()} … {s.index.max()}, mean {s.mean():.1f} → {path}")
+        df.round(1).to_csv(path, compression={"method": "gzip", "mtime": 0})
+        s = df["pm25"].dropna()
+        print(f"{loc}: {len(s)} hours, {s.index.min()} … {s.index.max()}, mean {s.mean():.1f}, "
+              f"columns {list(df.columns)} → {path}")
 
 
 if __name__ == "__main__":

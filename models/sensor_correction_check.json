@@ -1,0 +1,94 @@
+{
+ "generated_at": "2026-12-06T10:26",
+ "reference": {
+  "id": 8876,
+  "name": "Almaty (AirNow, US Department of State)",
+  "lat": 43.252855,
+  "lon": 76.93118,
+  "source": "OpenAQ archive (AirNow)"
+ },
+ "sensor": {
+  "id": 3243331,
+  "name": "Qapparov köşesı (akbota.info)",
+  "network": "AirGradient",
+  "distance_km": 4.85
+ },
+ "current_correction": "EPA (Barkjohn et al. 2021/2022) для PMS5003, как «EPA calibrated» у AirGradient",
+ "days": 331,
+ "period": [
+  "2024-11-09",
+  "2025-11-13"
+ ],
+ "local_fit_all_days": {
+  "a_raw": 0.807,
+  "b_rh": -0.322,
+  "c": 9.44
+ },
+ "daily": {
+  "all": {
+   "raw": {
+    "n": 331,
+    "mae": 11.58,
+    "bias": 10.98,
+    "r2": 0.452
+   },
+   "epa": {
+    "n": 331,
+    "mae": 5.35,
+    "bias": 1.88,
+    "r2": 0.859
+   },
+   "local_cv": {
+    "n": 331,
+    "mae": 5.28,
+    "bias": -0.23,
+    "r2": 0.858
+   }
+  },
+  "smog_days": {
+   "raw": {
+    "n": 66,
+    "mae": 18.48,
+    "bias": 17.75,
+    "r2": -0.07
+   },
+   "epa": {
+    "n": 66,
+    "mae": 8.76,
+    "bias": 2.91,
+    "r2": 0.723
+   },
+   "local_cv": {
+    "n": 66,
+    "mae": 8.99,
+    "bias": -4.34,
+    "r2": 0.622
+   }
+  },
+  "winter": {
+   "raw": {
+    "n": 89,
+    "mae": 17.57,
+    "bias": 17.02,
+    "r2": 0.405
+   },
+   "epa": {
+    "n": 89,
+    "mae": 8.13,
+    "bias": 3.15,
+    "r2": 0.839
+   },
+   "local_cv": {
+    "n": 89,
+    "mae": 7.89,
+    "bias": -2.73,
+    "r2": 0.809
+   }
+  }
+ },
+ "verdict": {
+  "keep_epa": true,
+  "local_gain": 0.013,
+  "local_worse_on_smog_days": true
+ }
+}

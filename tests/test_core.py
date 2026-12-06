@@ -853,3 +853,26 @@ def test_ground_truth_scores_and_target_comparison():
     t = pd.date_range("2025-01-01", periods=4, freq="h")
     tc = groundtruth.target_comparison(pd.Series([10.0, 20.0, 30.0, 40.0], index=t), pd.Series(obs, index=t))
     assert tc["hours"] == 4 and tc["smog_hours"]["n"] == 2 and tc["smog_hours"]["cams_also_usg"] == 0.0
+
+
+def test_sensor_correction_check_on_synthetic_colocation():
+    """Проверка EPA-коррекции (airai/calibration.py): местная формула находит истинные коэффициенты, а вердикт
+    не меняет формулу без заметного выигрыша."""
+    from airai import calibration
+    rng = np.random.default_rng(0)
+    t = pd.date_range("2025-01-01", periods=24 * 120, freq="h")
+    raw = pd.Series(rng.uniform(5, 120, len(t)), index=t)
+    rh = pd.Series(rng.uniform(20, 90, len(t)), index=t)
+    ref = 0.6 * raw - 0.1 * rh + 4.0
+    ref.iloc[:30] = np.nan                       # первые сутки неполные (< 18 ч) — выпадают
+    d = calibration.daily_pairs(raw, rh, ref)
+    assert len(d) == 119 and d.index[0] == pd.Timestamp("2025-01-02")
+    assert calibration.fit_linear(d) == pytest.approx([0.6, -0.1, 4.0], abs=1e-6)
+    assert calibration.leave_month_out(d) == pytest.approx(d["ref"].to_numpy(), abs=1e-6)
+    cmp = calibration.compare(d)
+    assert cmp["all"]["local_cv"]["mae"] == 0 and cmp["all"]["raw"]["mae"] > 0
+    # 1% выигрыша — мало; 30% без провала на смоговых днях — повод менять
+    same = {"all": {"epa": {"mae": 5.0}, "local_cv": {"mae": 4.95}}}
+    better = {"all": {"epa": {"mae": 5.0}, "local_cv": {"mae": 3.5}},
+              "smog_days": {"epa": {"mae": 9.0}, "local_cv": {"mae": 8.0}}}
+    assert calibration.verdict(same)["keep_epa"] and not calibration.verdict(better)["keep_epa"]

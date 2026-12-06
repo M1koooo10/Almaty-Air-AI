@@ -5,6 +5,9 @@ OpenAQ складывает все почасовые измерения в пу
 Список станций по координатам отдаёт только API v3, а ему нужен ключ (бесплатная регистрация на openaq.org).
 Поэтому станции задаются по id, а поиск — по желанию, с ключом в переменной OPENAQ_API_KEY.
 
+Для AirGradient OpenAQ хранит сырой pm02 (как в его API, без EPA-коррекции) и влажность — по ним
+проверяется EPA-коррекция в Алматы (airai/calibration.py).
+
 Главная станция — 8876 «Almaty»: эталонный монитор программы AirNow (Госдепартамент США),
 Алмалинский район, почасовой PM2.5 с апреля 2020 по ноябрь 2025. Это «реальность», с которой
 сверяется цель обучения (CAMS) и поправка по датчикам (airai/groundtruth.py).
@@ -76,6 +79,8 @@ def parse(frames: list[pd.DataFrame], parameter: str = "pm25") -> pd.Series:
     t = pd.to_datetime(df["datetime"], utc=True).dt.tz_convert(TIMEZONE).dt.tz_localize(None)
     s = pd.Series(pd.to_numeric(df["value"], errors="coerce").to_numpy(), index=t, name=parameter)
     s = s[(s >= 0) & (s < 1000)]        # отрицательные и «−999» — служебные значения пропуска
+    if parameter == "relativehumidity":
+        s = s[s <= 100]
     s = s.groupby(level=0).mean().sort_index()
     # OpenAQ ставит время КОНЦА часа усреднения; в history.csv.gz (Open-Meteo) время — начало часа
     s.index = s.index - pd.Timedelta(1, unit="h")
@@ -83,29 +88,45 @@ def parse(frames: list[pd.DataFrame], parameter: str = "pm25") -> pd.Series:
     return s
 
 
-def fetch_station(location_id: int, workers: int = 16) -> pd.Series:
+def fetch_station(location_id: int, parameters: tuple[str, ...] = ("pm25", "relativehumidity"),
+                  workers: int = 16) -> pd.DataFrame:
+    """Почасовые ряды станции: столбец на каждое вещество из parameters, которое она измеряет."""
     keys = list_days(location_id)
     if not keys:
         raise RuntimeError(f"В архиве OpenAQ нет данных станции {location_id}")
     with ThreadPoolExecutor(workers) as ex:
         frames = [f for f in ex.map(_read_day, keys) if f is not None]
-    return parse(frames)
+    measured = set(pd.concat([f["parameter"] for f in frames]).unique())
+    cols = [parse(frames, p) for p in parameters if p in measured]
+    return pd.concat(cols, axis=1, sort=True)
 
 
 def station_path(location_id: int):
     return RAW_DIR / f"openaq_{location_id}.csv.gz"
 
 
-def load_station(location_id: int = REFERENCE_STATION["id"]) -> pd.Series:
+def load_station(location_id: int = REFERENCE_STATION["id"], column: str = "pm25") -> pd.Series:
     df = pd.read_csv(station_path(location_id), parse_dates=["time"], index_col="time")
-    return df["pm25"]
+    return df[column]
+
+
+def _key_from_dotenv() -> str | None:
+    """OPENAQ_API_KEY=… из файла .env в корне проекта (он в .gitignore и не попадает в репозиторий)."""
+    path = RAW_DIR.parents[1] / ".env"
+    if not path.exists():
+        return None
+    for line in path.read_text("utf-8-sig").splitlines():
+        name, sep, value = line.partition("=")
+        if sep and name.strip() == "OPENAQ_API_KEY":
+            return value.strip().strip("'\"") or None
+    return None
 
 
 def find_locations(lat0: float, lon0: float, lat1: float, lon1: float) -> list[dict]:
     """Станции OpenAQ в прямоугольнике (нужен ключ API в OPENAQ_API_KEY)."""
-    key = os.environ.get("OPENAQ_API_KEY")
+    key = os.environ.get("OPENAQ_API_KEY") or _key_from_dotenv()
     if not key:
-        raise RuntimeError("Поиск станций требует ключа OpenAQ API: задайте переменную OPENAQ_API_KEY")
+        raise RuntimeError("Поиск станций требует ключа OpenAQ API: переменная OPENAQ_API_KEY или строка в файле .env")
     out, page = [], 1
     while True:
         q = urllib.parse.urlencode({"bbox": f"{lon0},{lat0},{lon1},{lat1}", "limit": 1000, "page": page})
