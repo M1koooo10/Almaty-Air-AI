@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-06T11:46",
+ "generated_at": "2026-12-06T11:53",
  "records": 16,
  "period": [
   "2026-12-05T14:00",
@@ -8,31 +8,31 @@
  "pairs": 960,
  "min_obs_sensors": 3,
  "overall": {
-  "forecast": 26.93,
-  "model_only": 28.01,
-  "persistence": 20.75
+  "forecast": 27.06,
+  "model_only": 28.15,
+  "persistence": 20.89
  },
  "by_horizon": [
   {
    "h": "1-6",
    "n": 416,
-   "forecast": 11.73,
-   "model_only": 13.47,
-   "persistence": 9.38
+   "forecast": 11.79,
+   "model_only": 13.53,
+   "persistence": 9.45
   },
   {
    "h": "7-24",
    "n": 520,
-   "forecast": 37.5,
-   "model_only": 37.86,
-   "persistence": 28.54
+   "forecast": 37.67,
+   "model_only": 38.03,
+   "persistence": 28.71
   },
   {
    "h": "25-48",
    "n": 24,
-   "forecast": 61.31,
-   "model_only": 66.68,
-   "persistence": 49.07
+   "forecast": 62.04,
+   "model_only": 67.41,
+   "persistence": 49.8
   },
   {
    "h": "49-72",
@@ -45,39 +45,39 @@
  "by_district": {
   "alatau": {
    "n": 120,
-   "forecast": 25.88,
-   "model_only": 22.98,
-   "persistence": 22.93
+   "forecast": 26.66,
+   "model_only": 23.75,
+   "persistence": 23.71
   },
   "almaly": {
    "n": 120,
-   "forecast": 29.59,
-   "model_only": 31.77,
-   "persistence": 24.19
+   "forecast": 29.58,
+   "model_only": 31.76,
+   "persistence": 24.18
   },
   "auezov": {
    "n": 120,
-   "forecast": 30.26,
-   "model_only": 32.02,
-   "persistence": 22.01
+   "forecast": 30.28,
+   "model_only": 32.04,
+   "persistence": 22.02
   },
   "bostandyk": {
    "n": 120,
-   "forecast": 31.16,
-   "model_only": 36.1,
-   "persistence": 20.82
+   "forecast": 31.39,
+   "model_only": 36.33,
+   "persistence": 21.06
   },
   "medeu": {
    "n": 120,
-   "forecast": 30.09,
-   "model_only": 35.5,
-   "persistence": 19.87
+   "forecast": 30.19,
+   "model_only": 35.6,
+   "persistence": 19.98
   },
   "nauryzbay": {
    "n": 120,
-   "forecast": 30.03,
-   "model_only": 30.97,
-   "persistence": 21.56
+   "forecast": 30.01,
+   "model_only": 30.94,
+   "persistence": 21.55
   },
   "turksib": {
    "n": 120,
@@ -95,11 +95,11 @@
  "decay_current": {
   "floor": 0.3,
   "tau_h": 6.0,
-  "mae": 26.63
+  "mae": 26.77
  },
  "decay_fitted": {
-  "floor": 0.55,
+  "floor": 0.5,
   "tau_h": 3.0,
-  "mae": 26.57
+  "mae": 26.7
  }
 }
