@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-08T13:13",
+ "generated_at": "2026-12-08T13:18",
  "records": 23,
  "period": [
   "2026-12-05T14:00",
@@ -8,9 +8,9 @@
  "pairs": 1992,
  "min_obs_sensors": 3,
  "overall": {
-  "forecast": 43.55,
-  "model_only": 47.31,
-  "persistence": 37.92
+  "forecast": 43.5,
+  "model_only": 47.17,
+  "persistence": 37.95
  },
  "by_horizon": [
   {
@@ -23,23 +23,23 @@
   {
    "h": "7-24",
    "n": 760,
-   "forecast": 44.35,
-   "model_only": 47.6,
-   "persistence": 37.1
+   "forecast": 44.36,
+   "model_only": 47.53,
+   "persistence": 37.12
   },
   {
    "h": "25-48",
    "n": 448,
-   "forecast": 72.59,
-   "model_only": 77.51,
-   "persistence": 69.38
+   "forecast": 72.62,
+   "model_only": 77.44,
+   "persistence": 69.42
   },
   {
    "h": "49-72",
    "n": 328,
-   "forecast": 46.29,
-   "model_only": 47.82,
-   "persistence": 36.37
+   "forecast": 45.9,
+   "model_only": 47.2,
+   "persistence": 36.44
   }
  ],
  "by_district": {
@@ -51,39 +51,39 @@
   },
   "almaly": {
    "n": 249,
-   "forecast": 54.41,
-   "model_only": 60.13,
-   "persistence": 51.74
+   "forecast": 54.33,
+   "model_only": 59.42,
+   "persistence": 52.12
   },
   "auezov": {
    "n": 249,
-   "forecast": 58.43,
-   "model_only": 63.67,
-   "persistence": 51.24
+   "forecast": 58.26,
+   "model_only": 63.44,
+   "persistence": 51.18
   },
   "bostandyk": {
    "n": 249,
-   "forecast": 35.09,
-   "model_only": 39.7,
-   "persistence": 27.14
+   "forecast": 34.84,
+   "model_only": 39.45,
+   "persistence": 27.0
   },
   "medeu": {
    "n": 249,
-   "forecast": 40.76,
-   "model_only": 47.86,
+   "forecast": 40.75,
+   "model_only": 47.85,
    "persistence": 29.87
   },
   "nauryzbay": {
    "n": 249,
-   "forecast": 53.61,
-   "model_only": 58.16,
-   "persistence": 43.02
+   "forecast": 53.62,
+   "model_only": 58.18,
+   "persistence": 43.03
   },
   "turksib": {
    "n": 249,
-   "forecast": 31.26,
-   "model_only": 32.07,
-   "persistence": 28.33
+   "forecast": 31.32,
+   "model_only": 32.13,
+   "persistence": 28.37
   },
   "zhetysu": {
    "n": 249,
@@ -95,11 +95,11 @@
  "decay_current": {
   "floor": 0.3,
   "tau_h": 6.0,
-  "mae": 43.39
+  "mae": 43.34
  },
  "decay_fitted": {
-  "floor": 0.4,
-  "tau_h": 72.0,
-  "mae": 41.82
+  "floor": 0.55,
+  "tau_h": 48.0,
+  "mae": 41.8
  }
 }
