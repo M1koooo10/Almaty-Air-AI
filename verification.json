@@ -1,105 +1,105 @@
 {
- "generated_at": "2026-12-08T13:18",
- "records": 23,
+ "generated_at": "2026-12-08T18:11",
+ "records": 24,
  "period": [
   "2026-12-05T14:00",
-  "2026-12-08T18:00"
+  "2026-12-08T23:00"
  ],
- "pairs": 1992,
+ "pairs": 2104,
  "min_obs_sensors": 3,
  "overall": {
-  "forecast": 43.5,
-  "model_only": 47.17,
-  "persistence": 37.95
+  "forecast": 42.45,
+  "model_only": 46.52,
+  "persistence": 37.51
  },
  "by_horizon": [
   {
    "h": "1-6",
-   "n": 456,
-   "forecast": 11.73,
-   "model_only": 16.79,
-   "persistence": 9.48
+   "n": 464,
+   "forecast": 11.78,
+   "model_only": 17.17,
+   "persistence": 9.6
   },
   {
    "h": "7-24",
-   "n": 760,
-   "forecast": 44.36,
-   "model_only": 47.53,
-   "persistence": 37.12
+   "n": 776,
+   "forecast": 43.99,
+   "model_only": 47.27,
+   "persistence": 36.49
   },
   {
    "h": "25-48",
-   "n": 448,
-   "forecast": 72.62,
-   "model_only": 77.44,
-   "persistence": 69.42
+   "n": 472,
+   "forecast": 69.63,
+   "model_only": 75.17,
+   "persistence": 69.23
   },
   {
    "h": "49-72",
-   "n": 328,
-   "forecast": 45.9,
-   "model_only": 47.2,
-   "persistence": 36.44
+   "n": 392,
+   "forecast": 42.98,
+   "model_only": 45.28,
+   "persistence": 34.39
   }
  ],
  "by_district": {
   "alatau": {
-   "n": 249,
-   "forecast": 43.73,
-   "model_only": 44.47,
-   "persistence": 41.44
+   "n": 263,
+   "forecast": 42.7,
+   "model_only": 44.04,
+   "persistence": 40.73
   },
   "almaly": {
-   "n": 249,
-   "forecast": 54.33,
-   "model_only": 59.42,
-   "persistence": 52.12
+   "n": 263,
+   "forecast": 53.39,
+   "model_only": 58.97,
+   "persistence": 51.71
   },
   "auezov": {
-   "n": 249,
-   "forecast": 58.26,
-   "model_only": 63.44,
-   "persistence": 51.18
+   "n": 263,
+   "forecast": 57.15,
+   "model_only": 62.9,
+   "persistence": 50.48
   },
   "bostandyk": {
-   "n": 249,
-   "forecast": 34.84,
-   "model_only": 39.45,
-   "persistence": 27.0
+   "n": 263,
+   "forecast": 34.06,
+   "model_only": 38.89,
+   "persistence": 26.8
   },
   "medeu": {
-   "n": 249,
-   "forecast": 40.75,
-   "model_only": 47.85,
-   "persistence": 29.87
+   "n": 263,
+   "forecast": 39.42,
+   "model_only": 46.83,
+   "persistence": 29.68
   },
   "nauryzbay": {
-   "n": 249,
-   "forecast": 53.62,
-   "model_only": 58.18,
-   "persistence": 43.03
+   "n": 263,
+   "forecast": 52.31,
+   "model_only": 57.42,
+   "persistence": 42.41
   },
   "turksib": {
-   "n": 249,
-   "forecast": 31.32,
-   "model_only": 32.13,
-   "persistence": 28.37
+   "n": 263,
+   "forecast": 30.3,
+   "model_only": 31.21,
+   "persistence": 28.1
   },
   "zhetysu": {
-   "n": 249,
-   "forecast": 31.15,
-   "model_only": 32.4,
-   "persistence": 30.55
+   "n": 263,
+   "forecast": 30.27,
+   "model_only": 31.91,
+   "persistence": 30.18
   }
  },
  "decay_current": {
   "floor": 0.3,
   "tau_h": 6.0,
-  "mae": 43.34
+  "mae": 42.3
  },
  "decay_fitted": {
   "floor": 0.55,
-  "tau_h": 48.0,
-  "mae": 41.8
+  "tau_h": 36.0,
+  "mae": 40.74
  }
 }
