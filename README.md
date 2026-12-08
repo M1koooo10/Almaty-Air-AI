@@ -2,7 +2,7 @@
 
 ИИ прогнозирует уровень мелкой пыли **PM2.5** в каждом из 8 районов Алматы на **72 часа вперёд** по погоде, историческим данным и показаниям городских датчиков.
 
-**Live Demo:** https://m1koooo10.github.io/Almaty-Air-AI/ — обновляется автоматически, по плану каждые 3 часа (см. «Расписание прогноза»).
+**Live Demo:** [https://m1koooo10.github.io/Almaty-Air-AI/](https://m1koooo10.github.io/Almaty-Air-AI/) — обновляется автоматически, по плану каждые 3 часа (см. «Расписание прогноза»).
 
 > 🇰🇿 Алматының 8 ауданындағы PM2.5 деңгейін 72 сағат алға болжайтын ЖИ. Сайт үш тілде: қазақша, орысша, ағылшынша.
 > 🇬🇧 An AI that forecasts PM2.5 in each of Almaty's 8 districts 72 hours ahead. The site is available in Kazakh, Russian and English.
