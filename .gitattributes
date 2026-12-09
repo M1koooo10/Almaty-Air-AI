@@ -1,3 +1,4 @@
 * text=auto eol=lf
 *.cbm binary
 *.gz binary
+*.bat text eol=crlf
