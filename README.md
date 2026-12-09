@@ -311,7 +311,7 @@ python -m http.server 8000 --directory web
 Папка `android/` — проект Android Studio (Gradle, без сторонних библиотек): `WebView` с сайтом из `web/`, который при сборке кладётся в APK целиком.
 
 - Страница открывается с адреса `https://appassets.androidplatform.net/`, файлы отдаются из APK — у сайта обычный https-origin, работают `localStorage`, геолокация и `fetch`.
-- `data/*.json` приложение сначала берёт с опубликованного сайта (`LIVE` в `MainActivity.java`), затем — из последней сохранённой копии, затем — из снимка в APK. Пока GitHub Pages выключен (см. IMPROVEMENTS, 0.1), приложение показывает прогноз на момент сборки.
+- `data/*.json` приложение сначала берёт с опубликованного сайта (`LIVE` в `MainActivity.java`), затем — из последней сохранённой копии, затем — из снимка в APK. Сайт опубликован на GitHub Pages и обновляется каждые 3 ч, поэтому установленное приложение показывает свежий прогноз без пересборки.
 - Кнопка «Мой район» спрашивает разрешение на геолокацию; район, как и на сайте, определяется на телефоне.
 - Внешние ссылки (Telegram-бот, источники) открываются в браузере; «Назад» листает историю страницы.
 
@@ -325,7 +325,7 @@ New-Item -ItemType Directory -Force .gradle\tmp | Out-Null
 .\gradlew.bat --offline assembleDebug
 ```
 
-APK — `android/app/build/outputs/apk/debug/app-debug.apk` (подписан отладочным ключом: ставится на телефон напрямую, для Google Play нужна подпись своим ключом). `JAVA_TOOL_OPTIONS` нужен, только если путь к временной папке Windows содержит не латинские буквы: иначе JDK не может открыть локальное соединение и Gradle падает с «Unable to establish loopback connection». Путь к SDK Android Studio пишет в `android/local.properties` сам (файл в `.gitignore`). Чтобы приложение показывало свежий прогноз, пересоберите его после `python scripts/build_static.py` или включите GitHub Pages.
+APK — `android/app/build/outputs/apk/debug/app-debug.apk` (подписан отладочным ключом: ставится на телефон напрямую, для Google Play нужна подпись своим ключом). `JAVA_TOOL_OPTIONS` нужен, только если путь к временной папке Windows содержит не латинские буквы: иначе JDK не может открыть локальное соединение и Gradle падает с «Unable to establish loopback connection». Путь к SDK Android Studio пишет в `android/local.properties` сам (файл в `.gitignore`). Пересобирать приложение нужно только при изменении интерфейса сайта: данные оно берёт с опубликованного сайта само, а снимок в APK нужен лишь для первого запуска без сети.
 
 ## Переобучение с нуля
 
