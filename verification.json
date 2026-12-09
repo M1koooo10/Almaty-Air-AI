@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-09T06:08",
+ "generated_at": "2026-12-09T06:11",
  "records": 29,
  "period": [
   "2026-12-05T14:00",
@@ -8,51 +8,51 @@
  "pairs": 2664,
  "min_obs_sensors": 3,
  "overall": {
-  "forecast": 35.63,
-  "model_only": 41.24,
+  "forecast": 35.62,
+  "model_only": 41.23,
   "persistence": 37.08
  },
  "by_horizon": [
   {
    "h": "1-6",
    "n": 544,
-   "forecast": 11.0,
-   "model_only": 18.92,
-   "persistence": 8.99
+   "forecast": 10.99,
+   "model_only": 18.91,
+   "persistence": 8.97
   },
   {
    "h": "7-24",
    "n": 896,
    "forecast": 39.53,
-   "model_only": 43.97,
+   "model_only": 43.96,
    "persistence": 34.33
   },
   {
    "h": "25-48",
    "n": 560,
-   "forecast": 60.56,
-   "model_only": 66.43,
+   "forecast": 60.55,
+   "model_only": 66.42,
    "persistence": 68.05
   },
   {
    "h": "49-72",
    "n": 664,
-   "forecast": 29.52,
-   "model_only": 34.61,
-   "persistence": 37.67
+   "forecast": 29.51,
+   "model_only": 34.59,
+   "persistence": 37.68
   }
  ],
  "by_district": {
   "alatau": {
    "n": 333,
-   "forecast": 35.3,
-   "model_only": 38.21,
-   "persistence": 40.06
+   "forecast": 35.31,
+   "model_only": 38.24,
+   "persistence": 40.04
   },
   "almaly": {
    "n": 333,
    "forecast": 44.64,
-   "model_only": 52.04,
+   "model_only": 52.03,
    "persistence": 50.8
   },
   "auezov": {
@@ -63,9 +63,9 @@
   },
   "bostandyk": {
    "n": 333,
-   "forecast": 30.44,
-   "model_only": 36.71,
-   "persistence": 26.31
+   "forecast": 30.37,
+   "model_only": 36.64,
+   "persistence": 26.3
   },
   "medeu": {
    "n": 333,
@@ -81,9 +81,9 @@
   },
   "turksib": {
    "n": 333,
-   "forecast": 25.49,
-   "model_only": 28.21,
-   "persistence": 26.57
+   "forecast": 25.47,
+   "model_only": 28.16,
+   "persistence": 26.59
   },
   "zhetysu": {
    "n": 333,
@@ -95,11 +95,11 @@
  "decay_current": {
   "floor": 0.3,
   "tau_h": 6.0,
-  "mae": 35.51
+  "mae": 35.5
  },
  "decay_fitted": {
   "floor": 0.45,
   "tau_h": 6.0,
-  "mae": 35.05
+  "mae": 35.04
  }
 }
