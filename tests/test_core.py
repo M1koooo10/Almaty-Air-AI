@@ -327,7 +327,7 @@ def test_inversion_features():
 
 class FakeTelegram:
     def __init__(self, blocked=()):
-        self.sent, self.blocked = [], set(blocked)
+        self.sent, self.blocked, self.profiles = [], set(blocked), []
 
     def send(self, chat, text, keyboard=None, silent=False):
         if chat in self.blocked:
@@ -337,6 +337,9 @@ class FakeTelegram:
 
     def answer_callback(self, _id):
         pass
+
+    def set_profile(self, lang, commands, description, short):
+        self.profiles.append((lang, commands, description, short))
 
 
 def _bot_forecast(p_almaly, start="2026-12-05T13:00"):
@@ -430,6 +433,22 @@ def test_bot_texts_exist_for_all_languages():
         fc = _bot_forecast([0.0] * 3 + [0.7] * 4)
         ep = notify.episode(fc, "almaly")
         assert notify.NAMES["almaly"][lang] in notify.alert_text(fc, "almaly", ep, lang, "https://x")
+
+
+def test_bot_profile_set_once_within_telegram_limits():
+    import re
+
+    from airai import notify
+    api, state = FakeTelegram(), {}
+    assert notify.setup_profile(state, api) is True
+    assert [p[0] for p in api.profiles] == ["ru", "kk", "en", None]
+    for _lang, commands, description, short in api.profiles:
+        assert len(description) <= 512 and len(short) <= 120
+        for cmd, text in commands:
+            assert re.fullmatch(r"[a-z0-9_]{1,32}", cmd) and 1 <= len(text) <= 256
+    handled = {"now", "district", "lang", "stop", "privacy"}     # меню — только команды, которые бот понимает
+    assert all({c for c, _ in api.profiles[i][1]} == handled for i in range(4))
+    assert notify.setup_profile(state, api) is False and len(api.profiles) == 4  # второй раз не трогаем
 
 
 def test_bot_deep_link_from_site_subscribes():

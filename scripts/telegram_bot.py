@@ -66,6 +66,12 @@ def cmd_run(args) -> None:
     fc = load_forecast(Path(args.forecast))
     now = datetime.now(ZoneInfo(TIMEZONE))
 
+    try:
+        if notify.setup_profile(state, api):
+            print("profile: меню команд и описания обновлены")
+    except Exception as e:  # noqa: BLE001 — без меню бот всё равно работает; повторим в следующий запуск
+        print("profile error:", type(e).__name__, e)
+
     handled = 0
     for _ in range(MAX_UPDATE_BATCHES):
         updates = api.get_updates(state.get("offset", 0))

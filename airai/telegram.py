@@ -53,6 +53,13 @@ class Telegram:
             print("sendMessage:", msg)
             return None
 
+    def set_profile(self, lang: str | None, commands: list[tuple[str, str]], description: str, short: str) -> None:
+        """Меню команд и описания бота для языка lang (None — для всех остальных языков)."""
+        extra = {"language_code": lang} if lang else {}
+        self._call("setMyCommands", {"commands": [{"command": c, "description": d} for c, d in commands], **extra})
+        self._call("setMyDescription", {"description": description, **extra})
+        self._call("setMyShortDescription", {"short_description": short, **extra})
+
     def answer_callback(self, callback_id: str) -> None:
         try:
             self._call("answerCallbackQuery", {"callback_query_id": callback_id})

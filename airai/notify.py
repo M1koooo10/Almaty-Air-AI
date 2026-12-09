@@ -102,6 +102,41 @@ T = {
 }
 
 
+# Профиль бота: меню команд («/») и описания в Telegram. Ставится один раз; при изменении текстов поднять версию.
+PROFILE_VERSION = 1
+COMMANDS = {
+    "ru": [("now", "прогноз для вашего района"), ("district", "сменить район"), ("lang", "язык"),
+           ("stop", "отписаться и удалить данные"), ("privacy", "какие данные хранятся")],
+    "kk": [("now", "ауданыңызға болжам"), ("district", "ауданды ауыстыру"), ("lang", "тіл"),
+           ("stop", "жазылудан бас тарту, деректерді жою"), ("privacy", "қандай деректер сақталады")],
+    "en": [("now", "forecast for your district"), ("district", "change district"), ("lang", "language"),
+           ("stop", "unsubscribe and delete data"), ("privacy", "what data is stored")],
+}
+DESCRIPTION = {  # видно в пустом чате до нажатия «Start» (до 512 символов)
+    "ru": "Предупреждаю о смоге в вашем районе Алматы за сутки–полтора: прогноз PM2.5 по 8 районам, "
+          "одно сообщение на эпизод и «отбой», когда риск ушёл. Без рекламы; храню только район и язык, зашифрованно.",
+    "kk": "Алматыдағы ауданыңызда түтін болатынын бір-бір жарым тәулік бұрын ескертемін: 8 аудан бойынша PM2.5 болжамы, "
+          "бір эпизодқа бір хабар және қауіп кеткенде «тоқтату». Жарнамасыз; тек аудан мен тілді шифрлап сақтаймын.",
+    "en": "Smog warnings for your Almaty district a day to a day and a half ahead: a PM2.5 forecast for 8 districts, "
+          "one message per episode and an all-clear when the risk is gone. No ads; only district and language are stored, encrypted.",
+}
+SHORT_DESCRIPTION = {  # в профиле бота (до 120 символов)
+    "ru": "Прогноз смога (PM2.5) по районам Алматы: предупреждение за сутки–полтора.",
+    "kk": "Алматы аудандары бойынша түтін (PM2.5) болжамы: бір-бір жарым тәулік бұрын ескерту.",
+    "en": "Smog (PM2.5) forecast for Almaty districts: warnings a day or more ahead.",
+}
+
+
+def setup_profile(state: dict, api) -> bool:
+    """Меню команд и описания на трёх языках (русский — и для остальных языков). Один раз на PROFILE_VERSION."""
+    if state.get("profile_v") == PROFILE_VERSION:
+        return False
+    for lang in (*LANGS, None):
+        src = lang or "ru"
+        api.set_profile(lang, COMMANDS[src], DESCRIPTION[src], SHORT_DESCRIPTION[src])
+    state["profile_v"] = PROFILE_VERSION
+    return True
+
 # ---------- форматирование ----------
 
 def lang_of(code: str | None) -> str:
