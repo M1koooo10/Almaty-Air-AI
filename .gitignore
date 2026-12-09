@@ -13,3 +13,4 @@ Thumbs.db
 *.env
 *.log
 archive/
+data/bot/
